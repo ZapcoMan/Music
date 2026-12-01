@@ -54,10 +54,13 @@ export function errorMessage(err: unknown): string {
   return e?.userMessage || '请求失败，请稍后重试'
 }
 
-/** 生日/日期统一格式化为 yyyy-MM-dd，空值或非法日期返回空串 */
+/** 生日/日期统一格式化为 yyyy-MM-dd（月日补零，与库中既有生日格式一致），空值或非法日期返回空串 */
 export function formatDate(d: string | Date | null | undefined): string {
   if (!d) return ''
   const date = d instanceof Date ? d : new Date(d)
   if (Number.isNaN(date.getTime())) return ''
-  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
 }
