@@ -8,19 +8,16 @@
               <i class="iconfont icon-login-title" style="font-size: 32px;"></i>
               <b style="font-size: 28px;color: #e75c09"> 音乐后台管理系统</b>
             </div>
-            <el-form :model="ruleForm" :rules="rules" ref="ruleForm">
+            <el-form :model="ruleForm" :rules="rules">
                 <el-form-item prop="username">
-                    <el-input
-                        v-model="ruleForm.username"
-                        placeholder="用户名"
-                    ></el-input>
+                    <el-input v-model="ruleForm.username" placeholder="用户名"></el-input>
                 </el-form-item>
                 <el-form-item prop="password">
                     <el-input
                         type="password"
                         v-model="ruleForm.password"
                         placeholder="密码"
-                        @keyup.enter.native="submitForm"
+                        @keyup.enter="submitForm"
                     ></el-input>
                 </el-form-item>
                 <div class="login-btn">
@@ -33,81 +30,47 @@
     </div>
 </template>
 
-<script>
-import { mixin } from "../mixins/index";
-import { getLoginStatus } from "../api/index";
-export default {
-    mixins: [mixin],
-    data: function () {
-        return {
-            ruleForm: {
-                // 不在源码里预填凭据：仓库公开后这等于把管理员账号和口令一起交出去，
-                // 也让任何 clone 下来的人以为这就是可用凭据
-                username: "",
-                password: "",
-            },
-            rules: {
-                username: [
-                    {
-                        required: true,
-                        message: "请输入用户名",
-                        trigger: "blur",
-                    },
-                ],
-                password: [
-                    { required: true, message: "请输入密码", trigger: "blur" },
-                ],
-            },
-        };
-    },
-    methods: {
-        submitForm() {
-            let params = new URLSearchParams();
-            params.append("name", this.ruleForm.username);
-            params.append("password", this.ruleForm.password);
-            getLoginStatus(params)
-                .then((res) => {
-                    if (res.code == 20000 || res.success === true) {
-                        // 保存Token和用户名
-                        if (res.data && res.data.token) {
-                            localStorage.setItem('adminToken', res.data.token);
-                        }
-                        localStorage.setItem(
-                            "userName",
-                            this.ruleForm.username
-                        );
-                        this.$router.push("/Info");
-                        this.notify(res.message || "登录成功", "success");
-                    } else {
-                        this.notify(res.message || "登录失败", "error");
-                    }
-                })
-                .catch((e) => {
-                    if (e.data == undefined) {
-                        if (
-                            e ==
-                            "TypeError: Cannot read properties of undefined (reading 'status')"
-                        ) {
-                            e = "Network Error";
-                        }
-                        this.$message({
-                            showClose: true,
-                            message: e,
-                            type: "error",
-                            duration: 5000,
-                        });
-                    } else {
-                        this.$message({
-                            showClose: true,
-                            message: e.data.msg || e.data.message || "登录失败",
-                            type: "error",
-                            duration: 5000,
-                        });
-                    }
-                });
-        },
-    },
-};
+<script setup lang="ts">
+import { reactive } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage, type FormRules } from 'element-plus'
+import { getLoginStatus } from '@/api'
+import { errorMessage, notify } from '@/utils/common'
+
+const router = useRouter()
+
+const ruleForm = reactive({
+    // 不在源码里预填凭据：仓库公开后这等于把管理员账号和口令一起交出去
+    username: '',
+    password: ''
+})
+
+const rules: FormRules = {
+    username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
+    password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
+}
+
+function submitForm(): void {
+    const params = new URLSearchParams()
+    params.append('name', ruleForm.username)
+    params.append('password', ruleForm.password)
+    getLoginStatus(params)
+        .then((res) => {
+            if (res.code == 20000 || res.success === true) {
+                if (res.data && res.data.token) {
+                    localStorage.setItem('adminToken', res.data.token)
+                }
+                localStorage.setItem('userName', ruleForm.username)
+                router.push('/Info')
+                notify(res.message || '登录成功', 'success')
+            } else {
+                notify(res.message || '登录失败', 'error')
+            }
+        })
+        .catch((e) => {
+            ElMessage({ showClose: true, message: errorMessage(e), type: 'error', duration: 5000 })
+        })
+}
 </script>
 
 <style scoped>

@@ -1,8 +1,4 @@
 # 构建阶段
-# 原先是 node:16-alpine，该版本 2023-09 已 EOL、不再有安全补丁。
-# 升到 20 后本地实测 webpack 3 的 md4 依赖并未触发 OpenSSL 3 的
-# unsupported 报错（node 24 下 npm run build 完整通过），
-# 因此不需要额外挂 --openssl-legacy-provider。
 FROM node:20-alpine AS builder
 
 WORKDIR /app
@@ -16,10 +12,12 @@ RUN npm ci --registry=https://registry.npmmirror.com
 # 复制源代码并构建
 COPY . .
 
-# 设置 API 基础 URL (可以通过 build arg 传入)
-ARG VUE_APP_API_BASE_URL=http://localhost:9171
-ENV VUE_APP_API_BASE_URL=$VUE_APP_API_BASE_URL
+# 设置 API 基础 URL（可以通过 build arg 传入）。
+# Vite 构建期注入：环境变量必须以 VITE_ 前缀才会被 import.meta.env 读取。
+ARG VITE_API_BASE_URL=http://localhost:9171
+ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 
+# build = vue-tsc --noEmit（strict 类型检查）+ vite build
 RUN npm run build
 
 # 生产阶段 - 使用 Nginx

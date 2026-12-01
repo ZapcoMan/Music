@@ -18,113 +18,119 @@
             <el-table-column prop="name" label="用户名" align="center"></el-table-column>
             <el-table-column prop="content" label="评论内容" align="center"></el-table-column>
             <el-table-column label="操作" width="150" align="center">
-                <template slot-scope="scope">
+                <template #default="scope">
                     <el-button style="font-size: 18px;" type="danger" @click="handleDelete(scope.row)"><i class="iconfont icon-r-delete" style="font-size: 22px"></i> 删除</el-button>
                 </template>
             </el-table-column>
         </el-table>
 
-        <el-dialog title="删除评论" :visible.sync="delVisible" width="300px" center>
+        <el-dialog title="删除评论" v-model="delVisible" width="300px" center>
             <div align="center">删除不可恢复，是否确定删除？</div>
-            <span slot="footer">
+            <template #footer>
                 <el-button size="mini" @click="delVisible = false">取消</el-button>
                 <el-button size="mini" @click="deleteRow">确定</el-button>
-            </span>
+            </template>
         </el-dialog>
     </div>
 </template>
 
-<script>
-import { mixin } from '../mixins/index';
-import {getUserOfId,getCommentOfSongListId,deleteComment} from '../api/index';
+<script setup lang="ts">
+import { onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { deleteComment, getCommentOfSongListId, getUserOfId } from '@/api'
+import { errorMessage, notify } from '@/utils/common'
+import type { Comment } from '@/types'
 
-export default {
-    mixins: [mixin],
-    data(){
-        return{
-            delVisible: false,          //删除弹窗是否显示
-            tableData: [],
-            tempData: [],
-            select_word: '',
-            idx: -1,          //当前选择项
-            multipleSelection: [],   //哪些项已经打勾
-        }
-    },
-    watch:{
-        //搜索框里面的内容发生变化的时候，搜索结果table列表的内容跟着它的内容发生变化
-        select_word: function(){
-            if(this.select_word == ''){
-                this.tableData = this.tempData;
-            }else{
-                this.tableData = [];
-                for(let item of this.tempData){
-                    if(item.name.includes(this.select_word)){
-                        this.tableData.push(item);
-                    }
-                }
+const route = useRoute()
+
+const delVisible = ref(false)
+const tableData = ref<Comment[]>([])
+const tempData = ref<Comment[]>([])
+const select_word = ref('')
+const idx = ref<Comment | null>(null)
+const multipleSelection = ref<Comment[]>([])
+
+watch(select_word, () => {
+    if (select_word.value === '') {
+        tableData.value = tempData.value
+    } else {
+        tableData.value = []
+        for (const item of tempData.value) {
+            if ((item.name ?? '').includes(select_word.value)) {
+                tableData.value.push(item)
             }
-        }
-    },
-    created(){
-        this.getData();
-    },
-    methods:{
-        //查询指定歌单的评论列表
-        getData(){
-            this.tempData = [];
-            this.tableData = [];
-            getCommentOfSongListId(this.$route.query.id).then(res => {
-                // 评论数组现随 R 一起返回
-                for(let item of res.data || []){
-                    this.getUsers(item.userId,item);
-                }
-            })
-        },
-        //获取用户名，连同本对象放到tempData和tableData里面
-        getUsers(id,item){
-            getUserOfId(id)
-            .then(res => {
-                let o = item;
-                // 载荷在 R.data 里。此前写的是 res.username——信封对象上没有这个键，
-                // 管理端评论列表的作者名一栏因此一直是空的。
-                // 账号可能已注销（该端点对这种情况返回空载荷），给出可读占位。
-                const publicInfo = res.data;
-                o.name = publicInfo ? publicInfo.username : "已注销用户";
-                this.tempData.push(o);
-                this.tableData.push(o);
-            })
-            .catch(err => {
-                console.error(err);
-                this.notify((err && err.userMessage) || '请求失败，请稍后重试', 'error');
-            });
-        },
-        //删除一条评论
-        deleteRow(){
-            deleteComment(this.idx.id)
-            .then(res => {
-                if(res){
-                    this.getData();
-                    this.notify("删除成功","success");
-                }else{
-                    this.notify("删除失败","error");
-                }
-            })
-            .catch(err => {
-                console.error(err);
-                this.notify((err && err.userMessage) || '请求失败，请稍后重试', 'error');
-            });
-            this.delVisible = false;
-        },
-        //批量删除已经选择的项
-        delAll(){
-            for(let item of this.multipleSelection){
-                this.handleDelete(item);
-                this.deleteRow();
-            }
-            this.multipleSelection = [];
         }
     }
+})
+
+// 查询指定歌单的评论列表
+function getData(): void {
+    tempData.value = []
+    tableData.value = []
+    getCommentOfSongListId(route.query.id as string).then((res) => {
+        for (const item of res.data || []) {
+            getUsers(item.userId, item)
+        }
+    })
 }
+
+// 获取用户名，连同评论对象放入表格
+function getUsers(id: number, item: Comment): void {
+    getUserOfId(id)
+        .then((res) => {
+            const o = item
+            // 载荷在 R.data；账号可能已注销，给出可读占位
+            const publicInfo = res.data
+            o.name = publicInfo ? publicInfo.username : '已注销用户'
+            tempData.value.push(o)
+            tableData.value.push(o)
+        })
+        .catch((err) => {
+            console.error(err)
+            notify(errorMessage(err), 'error')
+        })
+}
+
+// 删除一条评论
+function deleteRow(): void {
+    if (!idx.value) return
+    deleteComment(idx.value.id)
+        .then((res) => {
+            if (res.data === true) {
+                getData()
+                notify('删除成功', 'success')
+            } else {
+                notify('删除失败', 'error')
+            }
+        })
+        .catch((err) => {
+            console.error(err)
+            notify(errorMessage(err), 'error')
+        })
+    delVisible.value = false
+}
+
+function handleDelete(row: Comment): void {
+    idx.value = row
+    delVisible.value = true
+}
+
+function handleSelectionChange(val: Comment[]): void {
+    multipleSelection.value = val
+}
+
+// 批量删除已选择的项
+function delAll(): void {
+    for (const item of multipleSelection.value) {
+        handleDelete(item)
+        deleteRow()
+    }
+    multipleSelection.value = []
+}
+
+onMounted(() => {
+    getData()
+})
 </script>
 
 <style scoped>

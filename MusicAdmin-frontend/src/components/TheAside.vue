@@ -11,74 +11,50 @@
             text-color="#d7d7d7"
             active-text-color="#20a0ff"
             router
-         >
-            <template v-for="item in items">
-                <template>
-                    <el-menu-item :index="item.index" :key="item.index">
-                        <i :class="item.icon" style="font-size: 26px;">
-                            <b style="font-size: 20px;">
-                                 {{item.title}}
-                            </b>
-                            </i>
-
-                    </el-menu-item>
-                </template>
-            </template>
-
+        >
+            <el-menu-item v-for="item in items" :key="item.index" :index="item.index">
+                <i :class="item.icon" style="font-size: 26px;">
+                    <b style="font-size: 20px;">{{ item.title }}</b>
+                </i>
+            </el-menu-item>
         </el-menu>
     </div>
 </template>
 
-<script>
-import bus from "../assets/js/bus"
-export default {
-    data(){
-        return{
-            collapse: false,
-            items:[
-                {
-                    icon: 'iconfont icon-home-menu',
-                    index: 'Info',
-                    title: '系统首页'
-                },
-                {
-                    icon: 'iconfont icon-user-menu',
-                    index: 'Consumer',
-                    title: '用户管理'
-                },
-                {
-                    icon: 'iconfont icon-singer-menu',
-                    index: 'Singer',
-                    title: '歌手管理'
-                },
-                {
-                    icon: 'iconfont icon-sing-list-menu',
-                    index: 'SongList',
-                    title: '歌单管理'
-                },
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { bus } from '@/assets/js/bus'
 
-            ]
-        }
-    },
-    computed:{
-        onRoutes(){
-            return this.$route.path.replace('/','');
-        }
-    },
-    created(){
-        //通过Bus进行组件间的通信，来折叠侧边栏
-        bus.$on('collapse', this.handleCollapse)
-    },
-    beforeDestroy(){
-        // 同 Home.vue：全局 bus 上不留指向已销毁实例的监听器
-        bus.$off('collapse', this.handleCollapse)
-    },
-    methods: {
-        handleCollapse(msg) {
-            this.collapse = msg
-        }
-    }
+interface MenuItem {
+    icon: string
+    index: string
+    title: string
 }
+
+const collapse = ref(false)
+
+const items: MenuItem[] = [
+    { icon: 'iconfont icon-home-menu', index: 'Info', title: '系统首页' },
+    { icon: 'iconfont icon-user-menu', index: 'Consumer', title: '用户管理' },
+    { icon: 'iconfont icon-singer-menu', index: 'Singer', title: '歌手管理' },
+    { icon: 'iconfont icon-sing-list-menu', index: 'SongList', title: '歌单管理' }
+]
+
+const route = useRoute()
+const onRoutes = computed(() => route.path.replace('/', ''))
+
+function handleCollapse(msg: boolean): void {
+    collapse.value = msg
+}
+
+onMounted(() => {
+    bus.on('collapse', handleCollapse)
+})
+
+onBeforeUnmount(() => {
+    bus.off('collapse', handleCollapse)
+})
 </script>
 
 <style scoped>

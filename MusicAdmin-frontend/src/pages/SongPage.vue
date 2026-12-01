@@ -37,16 +37,15 @@
             </div>
         </div>
         <el-table
-            ref="multipleTable"
             border
             style="width: 100%"
             height="680px"
-            :data="data"
+            :data="pagedData"
             @selection-change="handleSelectionChange"
         >
             <el-table-column type="selection" width="40"></el-table-column>
             <el-table-column label="歌曲图片" width="110" align="center">
-                <template slot-scope="scope">
+                <template #default="scope">
                     <div class="song-img">
                         <img :src="getUrl(scope.row.pic)" style="width: 100%" />
                     </div>
@@ -80,7 +79,7 @@
                 align="center"
             ></el-table-column>
             <el-table-column label="歌词" align="center">
-                <template slot-scope="scope">
+                <template #default="scope">
                     <ul style="height: 100px; overflow: scroll">
                         <li
                             v-for="(item, index) in parseLyric(scope.row.lyric)"
@@ -92,7 +91,7 @@
                 </template>
             </el-table-column>
             <el-table-column label="资源更新" align="center" width="100">
-                <template slot-scope="scope">
+                <template #default="scope">
                     <el-upload
                         :action="uploadUrl(scope.row.id)" :headers="uploadHeaders()"
                         :before-upload="beforeAvatorUpload"
@@ -112,7 +111,7 @@
             </el-table-column>
 
             <el-table-column label="操作" width="250" align="center" fixed="right">
-                <template slot-scope="scope">
+                <template #default="scope">
                     <el-button type="success" @click="handleEdit(scope.row)" style="font-size: 18px;"
                         ><i class="iconfont icon-r-edit" style="font-size: 22px"></i> 编辑</el-button
                     >
@@ -138,13 +137,12 @@
 
         <el-dialog
             title="添加歌曲"
-            :visible.sync="centerDialogVisible"
+            v-model="centerDialogVisible"
             width="400px"
             center
         >
             <el-form
                 :model="registerForm"
-                ref="registerForm"
                 label-width="80px"
                 action=""
                 id="tf"
@@ -154,21 +152,21 @@
                     <input type="file" name="file" />
                 </div>
             </el-form>
-            <span slot="footer">
+            <template #footer>
                 <el-button size="mini" @click="centerDialogVisible = false"
                     >取消</el-button
                 >
                 <el-button size="mini" @click="addSong">确定</el-button>
-            </span>
+            </template>
         </el-dialog>
 
         <el-dialog
             title="修改歌曲"
-            :visible.sync="editVisible"
+            v-model="editVisible"
             width="400px"
             center
         >
-            <el-form :model="form" ref="form" label-width="80px">
+            <el-form :model="form" ref="formRef" label-width="80px">
                 <el-form-item prop="name" label="歌手-歌名" size="mini">
                     <el-input
                         v-model="form.name"
@@ -189,285 +187,311 @@
                     ></el-input>
                 </el-form-item>
             </el-form>
-            <span slot="footer">
+            <template #footer>
                 <el-button size="mini" @click="editVisible = false"
                     >取消</el-button
                 >
                 <el-button size="mini" @click="editSave">确定</el-button>
-            </span>
+            </template>
         </el-dialog>
 
         <el-dialog
             title="删除歌曲"
-            :visible.sync="delVisible"
+            v-model="delVisible"
             width="300px"
             center
         >
             <div align="center">删除不可恢复，是否确定删除？</div>
-            <span slot="footer">
+            <template #footer>
                 <el-button size="mini" @click="delVisible = false"
                     >取消</el-button
                 >
                 <el-button size="mini" @click="deleteRow">确定</el-button>
-            </span>
+            </template>
         </el-dialog>
     </div>
 </template>
 
-<script>
-import { mixin } from "../mixins/index";
-import { mapGetters } from "vuex";
-import "@/assets/js/iconfont.js";
-import { songOfSingerId, updateSong, delSong } from "../api/index";
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { storeToRefs } from 'pinia'
+import { ElMessage, type FormInstance } from 'element-plus'
+import '@/assets/js/iconfont.js'
+import { delSong, songOfSingerId, updateSong } from '@/api'
+import { API_HOST, HOST } from '@/api/http'
+import { usePlayerStore } from '@/store'
+import { beforeAvatorUpload, errorMessage, getUrl, notify } from '@/utils/common'
+import type { Song } from '@/types'
 
-export default {
-    mixins: [mixin],
-    data() {
-        return {
-            singerId: "", //歌手id
-            singerName: "", //歌手名
-            centerDialogVisible: false, //添加弹窗是否显示
-            editVisible: false, //编辑弹窗是否显示
-            delVisible: false, //删除弹窗是否显示
-            registerForm: {
-                //添加框
-                name: "",
-                singerName: "",
-                introduction: "",
-                lyric: "",
-            },
-            form: {
-                //编辑框
-                id: "",
-                name: "",
-                introduction: "",
-                lyric: "",
-            },
-            tableData: [],
-            tempData: [],
-            select_word: "",
-            pageSize: 5, //分页每页大小
-            currentPage: 1, //当前页
-            idx: -1, //当前选择项
-            multipleSelection: [], //哪些项已经打勾
-            toggle: false, //播放器的图标状态
-        };
-    },
-    computed: {
-        ...mapGetters(["isPlay"]),
-        //计算当前搜索结果表里的数据
-        data() {
-            return this.tableData.slice(
-                (this.currentPage - 1) * this.pageSize,
-                this.currentPage * this.pageSize
-            );
-        },
-    },
-    watch: {
-        //搜索框里面的内容发生变化的时候，搜索结果table列表的内容跟着它的内容发生变化
-        select_word: function () {
-            if (this.select_word == "") {
-                this.tableData = this.tempData;
-            } else {
-                this.tableData = [];
-                for (let item of this.tempData) {
-                    if (item.name.includes(this.select_word)) {
-                        this.tableData.push(item);
-                    }
-                }
-            }
-        },
-    },
-    created() {
-        this.singerId = this.$route.query.id;
-        this.singerName = this.$route.query.name;
-        this.getData();
-    },
-    destroyed() {
-        this.$store.commit("setIsPlay", false);
-    },
-    methods: {
-        //获取当前页
-        handleCurrentChange(val) {
-            this.currentPage = val;
-        },
-        //查询所有歌手
-        getData() {
-            this.tempData = [];
-            this.tableData = [];
-            songOfSingerId(this.singerId).then((res) => {
-                // 后端已统一返回 R，无需再兼容裸 List 的旧形态
-                if (res.code === 20000 || res.success === true) {
-                    this.tempData = res.data || [];
-                    this.tableData = res.data || [];
-                } else {
-                    this.notify(res.message || '获取歌曲列表失败', 'error');
-                }
-                this.currentPage = 1;
-            });
-        },
-        //添加歌手
-        addSong() {
-            let _this = this;
-            var form = new FormData(document.getElementById("tf"));
-            form.append("singerId", this.singerId);
-            form.set("name", this.singerName + "-" + form.get("name"));
-            if (!form.get("lyric")) {
-                form.set("lyric", "[00:00:00]暂无歌词");
-            }
-            var req = new XMLHttpRequest();
-            // 改成异步：原先 async=false 会阻塞浏览器主线程，
-            // 而且关闭弹窗只能盲目放在 send 之后
-            req.open("post", `${_this.$store.state.API_HOST}/songs`, true);
-            // 原生 XHR 不经过 axios 请求拦截器，须自行携带 Token，否则鉴权后此处恒为 401
-            req.setRequestHeader("Authorization", localStorage.getItem("adminToken") || "");
-            req.onreadystatechange = function () {
-                if (req.readyState != 4) {
-                    return;
-                }
-                // 原先整个回调被 "req.status == 200" 包住：415、403、500 与网络失败
-                // 既不提示也不刷新，弹窗又在 send 之后无条件关闭，
-                // 表现就是"点了保存没反应"。现在成功失败两条路都给出回音。
-                var payload = null;
-                try {
-                    payload = JSON.parse(req.response);
-                } catch (parseError) {
-                    payload = null;
-                }
-                var message = payload && payload.message;
-                var written = payload && (payload.code == 20000 || payload.success === true);
-                if (req.status >= 200 && req.status < 300 && written) {
-                    _this.getData();
-                    _this.notify(message || "保存成功", "success");
-                    _this.centerDialogVisible = false;
-                } else if (req.status === 401) {
-                    _this.notify("登录状态已失效，请重新登录", "error");
-                } else {
-                    _this.notify(message || "保存失败（HTTP " + req.status + "）", "error");
-                }
-            };
-            req.send(form);
-        },
-        //弹出编辑页面
-        handleEdit(row) {
-            this.editVisible = true;
-            this.form = {
-                id: row.id,
-                name: row.name,
-                introduction: row.introduction,
-                lyric: row.lyric,
-            };
-        },
-        //保存编辑页面修改的数据
-        editSave() {
-            let params = new URLSearchParams();
-            params.append("id", this.form.id);
-            params.append("name", this.form.name);
-            params.append("introduction", this.form.introduction);
-            params.append("lyric", this.form.lyric);
+const route = useRoute()
+const playerStore = usePlayerStore()
+const { isPlay } = storeToRefs(playerStore)
 
-            updateSong(params)
-                .then((res) => {
-                    if (res.code === 20000 || res.success === true) {
-                        this.getData();
-                        this.notify(res.message || "修改成功", "success");
-                        // 只在后端确认成功后才关弹窗：原先这一行在 promise 之外，415/403/断网也照关，
-                        // 用户看到弹窗正常关闭却不知道什么都没写进库。
-                        this.editVisible = false;
-                    } else {
-                        this.notify(res.message || "修改失败", "error");
-                    }
-                })
-                .catch((err) => {
-                    console.error(err);
-                    this.notify((err && err.userMessage) || '请求失败，请稍后重试', 'error');
-                });
-        },
-        //更新图片
-        // el-upload 走原生 XHR，不经过 axios 请求拦截器，需自行携带 Token
-        uploadHeaders() {
-            return {
-                Authorization: localStorage.getItem("adminToken") || "",
-            };
-        },
-        uploadUrl(id) {
-            return `${this.$store.state.API_HOST}/songs/${id}/picture`;
-        },
-        //删除一名歌手
-        deleteRow() {
-            delSong(this.idx)
-                .then((res) => {
-                    // 布尔值在 res.data，同 ConsumerPage：原写法恒判失败
-                    if (res.data === true) {
-                        this.getData();
-                        this.notify("删除成功", "success");
-                        // 只在后端确认成功后才关弹窗：原先这一行在 promise 之外，415/403/断网也照关，
-                        // 用户看到弹窗正常关闭却不知道什么都没写进库。
-                        this.delVisible = false;
-                    } else {
-                        this.notify("删除失败", "error");
-                    }
-                })
-                .catch((err) => {
-                    console.error(err);
-                    this.notify((err && err.userMessage) || '请求失败，请稍后重试', 'error');
-                });
-        },
-        //解析歌词
-        parseLyric(text) {
-            let lines = text.split("\n");
-            let pattern = /\[\d{2}:\d{2}.(\d{3}|\d{2})\]/g;
-            let result = [];
-            for (let item of lines) {
-                let value = item.replace(pattern, "");
-                result.push(value);
+const singerId = String(route.query.id ?? '')
+const singerName = String(route.query.name ?? '')
+
+const centerDialogVisible = ref(false)
+const editVisible = ref(false)
+const delVisible = ref(false)
+
+const formRef = ref<FormInstance>()
+
+const registerForm = reactive({
+    name: '',
+    singerName: '',
+    introduction: '',
+    lyric: ''
+})
+
+const form = reactive({
+    id: '' as number | string,
+    name: '',
+    introduction: '',
+    lyric: ''
+})
+
+const tableData = ref<Song[]>([])
+const tempData = ref<Song[]>([])
+const select_word = ref('')
+const pageSize = ref(5)
+const currentPage = ref(1)
+const idx = ref(-1)
+const multipleSelection = ref<Song[]>([])
+const toggle = ref<string | boolean>(false)
+
+// 计算当前搜索结果表里的数据（客户端分页）
+const pagedData = computed(() =>
+    tableData.value.slice((currentPage.value - 1) * pageSize.value, currentPage.value * pageSize.value)
+)
+
+watch(select_word, () => {
+    if (select_word.value === '') {
+        tableData.value = tempData.value
+    } else {
+        tableData.value = []
+        for (const item of tempData.value) {
+            if (item.name.includes(select_word.value)) {
+                tableData.value.push(item)
             }
-            return result;
-        },
-        //上传歌曲之前的校验
-        beforeSongUpload(file) {
-            var testMsg = file.name.substring(file.name.lastIndexOf(".") + 1);
-            if (testMsg != "mp3") {
-                this.$message({
-                    message: "上传文件只能是mp3格式",
-                    type: "error",
-                });
-                return false;
-            }
-            return true;
-        },
-        //上传歌曲成功之后要做的工作
-        handleSongSuccess(res) {
-            let _this = this;
-            if (res.code == 20000 || res.success === true) {
-                _this.getData();
-                _this.$notify({
-                    title: res.message || "上传成功",
-                    type: "success",
-                });
+        }
+    }
+})
+
+// 获取当前页
+function handleCurrentChange(val: number): void {
+    currentPage.value = val
+}
+
+// 查询该歌手的歌曲
+function getData(): void {
+    tempData.value = []
+    tableData.value = []
+    songOfSingerId(singerId).then((res) => {
+        if (res.code === 20000 || res.success === true) {
+            tempData.value = res.data || []
+            tableData.value = res.data || []
+        } else {
+            notify(res.message || '获取歌曲列表失败', 'error')
+        }
+        currentPage.value = 1
+    })
+}
+
+// 添加歌曲（文件上传走原生 XHR）
+function addSong(): void {
+    const formElement = document.getElementById('tf') as HTMLFormElement | null
+    const form = formElement ? new FormData(formElement) : new FormData()
+    form.append('singerId', singerId)
+    // 原实现取 form.get('name')，但表单里只有 file input，得到的是 null，
+    // 歌名被拼成 "歌手名-null"；这里改为从上传文件名取歌名（去掉扩展名）。
+    const file = form.get('file')
+    const fileName = file instanceof File ? file.name.replace(/\.mp3$/i, '') : ''
+    form.set('name', singerName + '-' + fileName)
+    if (!form.get('lyric')) {
+        form.set('lyric', '[00:00:00]暂无歌词')
+    }
+    const req = new XMLHttpRequest()
+    req.open('post', `${API_HOST}/songs`, true)
+    // 原生 XHR 不经过 axios 请求拦截器，须自行携带 Token，否则鉴权后此处恒为 401
+    req.setRequestHeader('Authorization', localStorage.getItem('adminToken') || '')
+    req.onreadystatechange = () => {
+        if (req.readyState != 4) {
+            return
+        }
+        let payload: { code?: number; success?: boolean; message?: string } | null = null
+        try {
+            payload = JSON.parse(req.response)
+        } catch {
+            payload = null
+        }
+        const message = payload && payload.message
+        const written = payload && (payload.code == 20000 || payload.success === true)
+        if (req.status >= 200 && req.status < 300 && written) {
+            getData()
+            notify(message || '保存成功', 'success')
+            centerDialogVisible.value = false
+        } else if (req.status === 401) {
+            notify('登录状态已失效，请重新登录', 'error')
+        } else {
+            notify(message || `保存失败（HTTP ${req.status}）`, 'error')
+        }
+    }
+    req.send(form)
+}
+
+// 弹出编辑页面
+function handleEdit(row: Song): void {
+    editVisible.value = true
+    form.id = row.id
+    form.name = row.name
+    form.introduction = row.introduction
+    form.lyric = row.lyric
+}
+
+// 保存编辑页面修改的数据
+async function editSave(): Promise<void> {
+    if (formRef.value) {
+        try {
+            await formRef.value.validate()
+        } catch {
+            return
+        }
+    }
+    const params = new URLSearchParams()
+    params.append('name', form.name)
+    params.append('introduction', form.introduction)
+    params.append('lyric', form.lyric)
+
+    updateSong(form.id, params)
+        .then((res) => {
+            if (res.code === 20000 || res.success === true) {
+                getData()
+                notify(res.message || '修改成功', 'success')
+                editVisible.value = false
             } else {
-                _this.$notify({
-                    title: res.message || "上传失败",
-                    type: "error",
-                });
+                notify(res.message || '修改失败', 'error')
             }
-        },
-        //更新歌曲url
-        uploadSongUrl(id) {
-            return `${this.$store.state.API_HOST}/songs/${id}/audio`;
-        },
-        //切换播放歌曲
-        setSongUrl(url, name) {
-            this.toggle = name;
-            this.$store.commit("setUrl", this.$store.state.HOST + url);
-            if (this.isPlay) {
-                this.$store.commit("setIsPlay", false);
+        })
+        .catch((err) => {
+            console.error(err)
+            notify(errorMessage(err), 'error')
+        })
+}
+
+// el-upload 走原生 XHR，不经过 axios 请求拦截器，需自行携带 Token
+function uploadHeaders(): Record<string, string> {
+    return {
+        Authorization: localStorage.getItem('adminToken') || ''
+    }
+}
+
+function uploadUrl(id: number): string {
+    return `${API_HOST}/songs/${id}/picture`
+}
+
+// 更新歌曲 url
+function uploadSongUrl(id: number): string {
+    return `${API_HOST}/songs/${id}/audio`
+}
+
+// 删除一名歌曲
+function deleteRow(): void {
+    delSong(idx.value)
+        .then((res) => {
+            if (res.data === true) {
+                getData()
+                notify('删除成功', 'success')
+                delVisible.value = false
             } else {
-                this.$store.commit("setIsPlay", true);
+                notify('删除失败', 'error')
             }
-        },
-    },
-};
+        })
+        .catch((err) => {
+            console.error(err)
+            notify(errorMessage(err), 'error')
+        })
+}
+
+function handleDelete(id: number): void {
+    idx.value = id
+    delVisible.value = true
+}
+
+function handleSelectionChange(val: Song[]): void {
+    multipleSelection.value = val
+}
+
+function delAll(): void {
+    for (const item of multipleSelection.value) {
+        handleDelete(item.id)
+        deleteRow()
+    }
+    multipleSelection.value = []
+}
+
+// 解析歌词
+function parseLyric(text: string): string[] {
+    const lines = text.split('\n')
+    const pattern = /\[\d{2}:\d{2}.(\d{3}|\d{2})\]/g
+    const result: string[] = []
+    for (const item of lines) {
+        result.push(item.replace(pattern, ''))
+    }
+    return result
+}
+
+// 上传歌曲之前的校验
+function beforeSongUpload(file: File): boolean {
+    const ext = file.name.substring(file.name.lastIndexOf('.') + 1)
+    if (ext != 'mp3') {
+        ElMessage({
+            message: '上传文件只能是mp3格式',
+            type: 'error'
+        })
+        return false
+    }
+    return true
+}
+
+// 上传歌曲成功之后要做的工作
+function handleSongSuccess(res: { code: number; success?: boolean; message?: string }): void {
+    if (res.code == 20000 || res.success === true) {
+        getData()
+        notify(res.message || '上传成功', 'success')
+    } else {
+        notify(res.message || '上传失败', 'error')
+    }
+}
+
+// 更新图片成功之后要做的工作
+function handleAvatorSuccess(res: { code: number; success?: boolean; message?: string }): void {
+    if (res.code == 20000 || res.success === true) {
+        getData()
+        notify('上传成功', 'success')
+    } else {
+        notify(res.message || '上传失败', 'error')
+    }
+}
+
+// 切换播放歌曲
+function setSongUrl(url: string, name: string): void {
+    toggle.value = name
+    playerStore.setUrl(HOST + url)
+    if (isPlay.value) {
+        playerStore.setIsPlay(false)
+    } else {
+        playerStore.setIsPlay(true)
+    }
+}
+
+onMounted(() => {
+    getData()
+})
+
+onBeforeUnmount(() => {
+    playerStore.setIsPlay(false)
+})
 </script>
 
 <style scoped>

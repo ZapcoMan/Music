@@ -5,24 +5,15 @@
     <div class="table">
         <div class="crumbs" style="padding: 20px 0 5px 20px">
             <i class="iconfont icon-r-list" style="font-size: 24px">
-                收藏信息</i
-            >
+                收藏信息</i>
         </div>
         <div class="container">
             <div class="handle-box">
-                <el-input
-                    v-model="select_word"
-                    placeholder="筛选关键词"
-                    class="handle-input"
-                ></el-input>
+                <el-input v-model="select_word" placeholder="筛选关键词" class="handle-input"></el-input>
                 <br /><br />
-                <el-button type="danger" size="small" style="font-size: 18px" @click="delAll"
-                    ><i
-                        class="iconfont icon-r-delete"
-                        style="font-size: 24px"
-                    ></i>
-                    批量删除</el-button
-                >
+                <el-button type="danger" size="small" style="font-size: 18px" @click="delAll">
+                    <i class="iconfont icon-r-delete" style="font-size: 24px"></i>
+                    批量删除</el-button>
             </div>
         </div>
         <el-table
@@ -34,134 +25,117 @@
             @selection-change="handleSelectionChange"
         >
             <el-table-column type="selection" width="40"></el-table-column>
-            <el-table-column
-                prop="name"
-                label="歌手-歌名"
-                align="center"
-            ></el-table-column>
+            <el-table-column prop="name" label="歌手-歌名" align="center"></el-table-column>
             <el-table-column label="操作" width="150" align="center">
-                <template slot-scope="scope">
-                    <el-button
-                        style="font-size: 18px"
-                        type="danger"
-                        @click="handleDelete(scope.row)"
-                        ><i
-                            class="iconfont icon-r-delete"
-                            style="font-size: 22px"
-                        ></i>
-                        删除</el-button
-                    >
+                <template #default="scope">
+                    <el-button style="font-size: 18px" type="danger" @click="handleDelete(scope.row)">
+                        <i class="iconfont icon-r-delete" style="font-size: 22px"></i>
+                        删除</el-button>
                 </template>
             </el-table-column>
         </el-table>
 
-        <el-dialog
-            title="删除歌曲"
-            :visible.sync="delVisible"
-            width="300px"
-            center
-        >
+        <el-dialog title="删除歌曲" v-model="delVisible" width="300px" center>
             <div align="center">删除不可恢复，是否确定删除？</div>
-            <span slot="footer">
-                <el-button size="mini" @click="delVisible = false"
-                    >取消</el-button
-                >
+            <template #footer>
+                <el-button size="mini" @click="delVisible = false">取消</el-button>
                 <el-button size="mini" @click="deleteRow">确定</el-button>
-            </span>
+            </template>
         </el-dialog>
     </div>
 </template>
 
-<script>
-import { mixin } from "../mixins/index";
-import {
-    songOfSongId,
-    getCollectOfUserId,
-    deleteCollection,
-} from "../api/index";
+<script setup lang="ts">
+import { onMounted, ref, watch } from 'vue'
+import { deleteCollection, getCollectOfUserId, songOfSongId } from '@/api'
+import { errorMessage, notify } from '@/utils/common'
+import type { Song } from '@/types'
 
-export default {
-    mixins: [mixin],
-    data() {
-        return {
-            delVisible: false, //删除弹窗是否显示
-            tableData: [],
-            tempData: [],
-            select_word: "",
-            idx: -1, //当前选择项
-            multipleSelection: [], //哪些项已经打勾
-        };
-    },
-    watch: {
-        //搜索框里面的内容发生变化的时候，搜索结果table列表的内容跟着它的内容发生变化
-        select_word: function () {
-            if (this.select_word == "") {
-                this.tableData = this.tempData;
+const delVisible = ref(false)
+const tableData = ref<Song[]>([])
+const tempData = ref<Song[]>([])
+const select_word = ref('')
+const idx = ref<Song | null>(null)
+const multipleSelection = ref<Song[]>([])
+
+// 搜索框内容变化时，表格内容跟着过滤
+watch(select_word, () => {
+    if (select_word.value === '') {
+        tableData.value = tempData.value
+    } else {
+        tableData.value = []
+        for (const item of tempData.value) {
+            if (item.name.includes(select_word.value)) {
+                tableData.value.push(item)
+            }
+        }
+    }
+})
+
+// 查询该用户所有收藏的歌曲
+function getData(): void {
+    tempData.value = []
+    tableData.value = []
+    getCollectOfUserId().then((res) => {
+        for (const item of res.data || []) {
+            getSong(item.songId)
+        }
+    })
+}
+
+// 根据歌曲 id 查询歌曲对象
+function getSong(id: number): void {
+    songOfSongId(id)
+        .then((res) => {
+            tempData.value.push(res.data)
+            tableData.value.push(res.data)
+        })
+        .catch((err) => {
+            console.error(err)
+            notify(errorMessage(err), 'error')
+        })
+}
+
+// 删除一条收藏
+function deleteRow(): void {
+    if (!idx.value) return
+    deleteCollection(idx.value.id)
+        .then((res) => {
+            if (res.data === true) {
+                getData()
+                notify('删除成功', 'success')
             } else {
-                this.tableData = [];
-                for (let item of this.tempData) {
-                    if (item.name.includes(this.select_word)) {
-                        this.tableData.push(item);
-                    }
-                }
+                notify('删除失败', 'error')
             }
-        },
-    },
-    created() {
-        this.getData();
-    },
-    methods: {
-        //查询该用户所有收藏的歌曲
-        getData() {
-            this.tempData = [];
-            this.tableData = [];
-            getCollectOfUserId().then((res) => {
-                // 收藏记录数组现随 R 一起返回
-                for (let item of res.data || []) {
-                    this.getSong(item.songId);
-                }
-            });
-        },
-        //根据歌曲id查询歌曲对象，放到tempData和tableData里面
-        getSong(id) {
-            songOfSongId(id)
-                .then((res) => {
-                    // 歌曲对象在 res.data；直接 push(res) 会把整个响应体塞进表格行
-                    this.tempData.push(res.data);
-                    this.tableData.push(res.data);
-                })
-                .catch((err) => {
-                    console.error(err);
-                    this.notify((err && err.userMessage) || '请求失败，请稍后重试', 'error');
-                });
-        },
-        //删除一条歌曲
-        deleteRow() {
-            deleteCollection(this.idx.id)
-                .then((res) => {
-                    if (res) {
-                        this.getData();
-                        this.notify("删除成功", "success");
-                    } else {
-                        this.notify("删除失败", "error");
-                    }
-                })
-                .catch((err) => {
-                    console.error(err);
-                    this.notify((err && err.userMessage) || '请求失败，请稍后重试', 'error');
-                });
-            this.delVisible = false;
-        },
-        //批量删除已经选择的项
-        delAll() {
-            for (let item of this.multipleSelection) {
-                this.handleDelete(item);
-                this.deleteRow();
-            }
-            this.multipleSelection = [];
-        },
-    },
-};
+        })
+        .catch((err) => {
+            console.error(err)
+            notify(errorMessage(err), 'error')
+        })
+    delVisible.value = false
+}
+
+function handleDelete(row: Song): void {
+    idx.value = row
+    delVisible.value = true
+}
+
+function handleSelectionChange(val: Song[]): void {
+    multipleSelection.value = val
+}
+
+// 批量删除已选择的项
+function delAll(): void {
+    for (const item of multipleSelection.value) {
+        handleDelete(item)
+        deleteRow()
+    }
+    multipleSelection.value = []
+}
+
+onMounted(() => {
+    getData()
+})
 </script>
 
 <style scoped>
