@@ -5,12 +5,12 @@
 ![Version](https://img.shields.io/badge/Version-3.0.0%20unreleased-informational)
 ![CI](https://github.com/ZapcoMan/Music/actions/workflows/ci.yml/badge.svg)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.4.3-brightgreen)
-![Vue](https://img.shields.io/badge/Vue-2.7.x-4FC08D)
+![Vue](https://img.shields.io/badge/Vue-3.5.x-4FC08D)
 ![MySQL](https://img.shields.io/badge/MySQL-8.0-orange)
 ![Tests](https://img.shields.io/badge/Tests-298%20cases-informational)
 ![License](https://img.shields.io/badge/License-Apache%202.0-red)
 
-**基于 Spring Boot 3 + Vue 2 的音乐推荐系统（前后端分离）**
+**基于 Spring Boot 3 + Vue 3 的音乐推荐系统（前后端分离）**
 
 [快速开始](#-快速开始) • [接口约定](#-接口约定) • [测试与门禁](#-测试与质量门禁) • [文档索引](#-文档索引)
 
@@ -38,7 +38,7 @@
 
 ```
 ┌──────────────────────────────────────────────────────┐
-│                    前端层 (Vue 2)                     │
+│                    前端层 (Vue 3)                     │
 ├───────────────────────┬──────────────────────────────┤
 │  管理端 MusicAdmin     │  用户端 MusicUser             │
 │  容器 8080 / 开发 9172 │  容器 8080(宿主 8081) / 开发 9173│
@@ -86,24 +86,29 @@
 
 ### 前端
 
-两个工程均为 Vue 2 + Element UI，版本以 `package-lock.json` 实际锁定值为准
-（`package.json` 里的声明范围较旧，例如管理端声明 `vue ^2.5.2`，实际锁定 2.7.16）。
+两个工程均已迁移到 **Vue 3 + Element Plus + Vite + TypeScript**，状态管理用 Pinia，单测用 Vitest。
+下表为 `package-lock.json` 实际锁定值（`package.json` 声明的是 `^` 范围，如 `vue: ^3.5.12`）。
 
 | 技术 | 管理端 | 用户端 |
 |------|--------|--------|
-| Vue | 2.7.16 | 2.7.15 |
-| Element UI | 2.15.14 | 2.15.14 |
-| Vue Router / Vuex | 3.6.5 / 3.6.2 | 3.6.5 / 3.6.2 |
-| Axios | 0.19.2 | 0.18.1 |
-| ECharts / v-charts | 4.9.0 / 1.19.0 | — |
-| Jest | 22.4.4 | 22.4.4 |
-| 页面 / 路由 | 14 个 `.vue` / 10 条路由 | 27 个 `.vue` / 11 条路由 |
+| Vue | 3.5.46 | 3.5.46 |
+| Element Plus | 2.14.9 | 2.14.9 |
+| Vite | 5.4.21 | 5.4.21 |
+| Vue Router | 4.6.5 | 4.6.5 |
+| Pinia | 2.3.1 | 2.3.1 |
+| TypeScript | 5.9.3 | 5.9.3 |
+| Axios | 1.21.1 | 1.21.1 |
+| Vitest | 2.1.9 | 2.1.9 |
+| ECharts | 5.6.0 | — |
+| `.vue` / 路由 | 15 个 / 10 条 | 27 个 / 11 条 |
 
-**双构建链路**（两端一致，容易踩坑）：
+**统一构建链路**（两端一致，均为 Vite）：
 
-- `npm run dev` → `vue-cli-service serve`（@vue/cli-service 4.5.19，内嵌 webpack 4.47.0），端口读 `vue.config.js`
-- `npm run build` → `node build/build.js`（webpack 3.12.0 老模板链路），端口与 `proxyTable` 读 `config/index.js`
-- 路由均为 **hash 模式**；dev 无代理，跨域直连后端依赖后端 CORS 白名单
+- `npm run dev` → `vite`，端口读 `vite.config.ts`（管理端 9172 / 用户端 9173）
+- `npm run build` → `vue-tsc --noEmit && vite build`（先严格类型检查再打包）
+- `npm run test` → `vitest run`（jsdom 环境）
+- 路由均为 **hash 模式**（`createWebHashHistory`）；dev 无代理，跨域直连后端依赖后端 CORS 白名单
+- 后端地址由 `VITE_API_BASE_URL` 注入（`import.meta.env.VITE_API_BASE_URL`），默认回落 `http://localhost:9171`
 
 详见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 
@@ -113,8 +118,13 @@
 |------|------|------|
 | JaCoCo | 0.8.12 | CLASS ≥ 90% / METHOD ≥ 80% / LINE ≥ 70% / BRANCH ≥ 50%，绑 `verify` |
 | SpotBugs | 4.8.6.4 | `threshold=High`，绑 `verify`，排除表 `spotbugs-exclude.xml` |
-| ESLint | 4.x | `plugin:vue/strongly-recommended` |
-| GitHub Actions | — | `ci.yml`（后端 verify + 真实 MySQL 迁移链）、`frontend-ci.yml`（两端 lint/unit/build） |
+| Vitest | 2.1.9 | 前端单测（jsdom），`npm run test` |
+| vue-tsc | 2.2.12 | 前端严格类型检查，`npm run build` 前置 |
+| GitHub Actions | — | `ci.yml`（后端 verify + 真实 MySQL 迁移链）、`frontend-ci.yml`（两端 `lint` → `unit` → `build`） |
+
+> ⚠️ `frontend-ci.yml` 仍在调用 `npm run lint` / `npm run unit`，但迁移 Vite 后两端 `package.json`
+> 已无这两个脚本（只剩 `dev` / `build` / `preview` / `typecheck` / `test` / `test:watch`），该 workflow 待同步。
+> 本文档与开发指南以 `package.json` 实际脚本为准，详见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 
 **环境要求**：JDK 17、Maven 3.9+、Node.js 20（CI 与前端镜像均用 20）、MySQL 8.0、Redis 7；
 容器部署另需 Docker 20.10+ 与 Compose 2.0+。
@@ -174,8 +184,7 @@ cd MusicUser-frontend  && npm install && npm run dev
 | 管理端（`npm run dev`） | **http://localhost:9172** |
 | 用户端（`npm run dev`） | **http://localhost:9173** |
 
-> 开发模式端口来自各自的 `vue.config.js`，**不是** 8080/8081——后者只在容器部署时成立。
-> `config/index.js` 里的 8080/8081 属于 build 链路的历史配置，`npm run dev` 不读它。
+> 开发模式端口来自各自的 `vite.config.ts`（管理端 9172 / 用户端 9173），**不是** 8080/8081——后者只在容器部署时成立。
 > 后端 dev 档的 `JWT_SECRET` 是明确标注的占位串，仅供本地起服务；生产/联调必须注入真实密钥。
 
 📖 [开发指南](docs/DEVELOPMENT.md) • [故障排查](docs/TROUBLESHOOTING.md)
@@ -210,10 +219,11 @@ Music/
 │   ├── spotbugs-exclude.xml
 │   ├── Dockerfile                     # 多阶段：maven:3.9-temurin-17 → temurin:17-jre-alpine
 │   └── pom.xml
-├── MusicAdmin-frontend/               # 管理端 (Vue 2 + Element UI)
-├── MusicUser-frontend/                # 用户端 (Vue 2 + Element UI)
-│   └── 两端同构：src/{api,pages,router,store}、config/load-env.js、
-│       vue.config.js(dev 端口)、build/(webpack3 生产链路)、Dockerfile、nginx.conf
+├── MusicAdmin-frontend/               # 管理端 (Vue 3 + Element Plus + Vite)
+├── MusicUser-frontend/                # 用户端 (Vue 3 + Element Plus + Vite)
+│   └── 两端同构：src/{api,pages,router,store}、index.html、main.ts、
+│       vite.config.ts(端口/sourcemap)、vitest.config.ts(jsdom)、tsconfig.json、
+│       .env*(VITE_API_BASE_URL)、Dockerfile、nginx.conf
 ├── docs/                              # 专题文档（见下方索引）
 ├── .github/workflows/                 # ci.yml / frontend-ci.yml
 ├── docker-compose.yml                 # 开发/本地（密钥变量必填）
@@ -245,8 +255,8 @@ Music/
 | 侧 | 规模 | 跑法 |
 |----|------|------|
 | 后端 | **298 个用例**（225 个 `@Test` + 5 个 `@ParameterizedTest` 展开 73 项），33 个测试类 | `mvn -B clean verify`（与 CI 同一条命令，含 JaCoCo + SpotBugs） |
-| 管理端 | 11 个用例（mixin 纯函数） | `npm run unit` |
-| 用户端 | 13 个用例（歌词解析 6 + 播放器 store 7） | `npm run unit` |
+| 管理端 | 14 个用例（`utils/common` 纯函数） | `npm run test`（vitest run） |
+| 用户端 | 22 个用例（歌词解析 6 + 播放器 store 7 + 工具函数 9） | `npm run test`（vitest run） |
 
 后端用例数按注解与数据源静态核算：`AdminWriteAuthMatrixTest` 的 22 条 admin 端点 × 2 种身份
 + 11 条 consumer 专属端点 × 2 种身份 = 66 项，`CommentControllerTest` 的 7 条非法评论 = 7 项。
@@ -279,8 +289,9 @@ Music/
 
 ## 📚 文档索引
 
-每类内容只有一个出处；历史专题文档顶部均有「口径声明」标注与现状的差异，冲突时以代码和
-[docs/FIX-LOG-2026-11.md](docs/FIX-LOG-2026-11.md) 为准。
+每类内容只有一个出处；历史专题文档顶部均有「口径声明」标注与现状的差异，冲突时**以当前代码为准**。
+[docs/FIX-LOG-2026-11.md](docs/FIX-LOG-2026-11.md) 记录的是 2026-11 修复当时的口径，
+其中前端部分（Vue 2 / webpack / `VUE_APP_*`）已随 Vue 3 迁移成为历史。
 
 | 主题 | 文档 |
 |------|------|
@@ -296,18 +307,19 @@ Music/
 | 召回与搜索历史 / 特征工程 / 标签系统 | [RECALL_AND_SEARCH_HISTORY_FEATURE.md](docs/RECALL_AND_SEARCH_HISTORY_FEATURE.md) • [FEATURE_ENGINEERING_REAL_CALCULATION.md](docs/FEATURE_ENGINEERING_REAL_CALCULATION.md) • [TAG_SYSTEM_OPTIMIZATION.md](docs/TAG_SYSTEM_OPTIMIZATION.md) |
 | Redis 缓存 / 延时双删 | [REDIS_CACHE_OPTIMIZATION.md](docs/REDIS_CACHE_OPTIMIZATION.md) • [REDIS_USAGE.md](docs/REDIS_USAGE.md) • [DOUBLE_DELETE_STRATEGY.md](docs/DOUBLE_DELETE_STRATEGY.md) |
 | 统一返回体 R\<T\> / OpenAPI / 分页 | [R_GENERIC_UPGRADE_REPORT.md](docs/R_GENERIC_UPGRADE_REPORT.md) • [SPRINGDOC_OPENAPI_CONFIG.md](docs/SPRINGDOC_OPENAPI_CONFIG.md) • [PAGEINATION_UPGRADE.md](docs/PAGEINATION_UPGRADE.md) |
-| 当前真实口径与修复记录（内部） | [FIX-LOG-2026-11.md](docs/FIX-LOG-2026-11.md) |
+| 2026-11 修复当时的口径（内部，前端部分已过时） | [FIX-LOG-2026-11.md](docs/FIX-LOG-2026-11.md) |
 | 版本级变更摘要 | [CHANGELOG.md](CHANGELOG.md) |
 
-> `docs/` 下另有若干改造当时的历史快照（前后端匹配分析、R 类升级报告、Spring Security 修复报告、
-> Docker 配置完成报告、测试方法映射检查等），仅作沿革参考，**照抄其中的 URL 会拿到 404**。
+> `docs/` 下另有若干改造当时的历史快照（前后端匹配分析、R 类升级报告、分页改造、召回与搜索历史、
+> Spring Security 修复报告、Docker 配置完成报告、测试方法映射检查等），仅作沿革参考：其中的
+> Vue 2 / Element UI / webpack / `VUE_APP_*` 描述与旧 URL 均为历史口径，**照抄会拿到 404 或构建失败**。
 
 ---
 
 ## 🤝 贡献
 
 1. Fork 本仓库，从 `master` 切特性分支：`git checkout -b feature/AmazingFeature`
-2. 后端提交前跑通 `mvn -B clean verify`；前端跑通 `npm run lint` 与 `npm run unit`
+2. 后端提交前跑通 `mvn -B clean verify`；前端跑通 `npm run build` 与 `npm run test`
 3. 提交信息用 Conventional Commits（中文描述），推送后提 Pull Request
 
 仓库自 2026-11-08 起只保留 `master` 一个长期分支，发布打附注 tag。
@@ -340,6 +352,6 @@ You may obtain a copy of the License at
 
 **⭐ 如果这个项目对你有帮助，请给一个 Star!**
 
-*最后更新：2026-11-16（按代码事实全量对账；pom 版本 3.0.0 尚未打 tag，最新发布 tag 为 v2.0.1）*
+*最后更新：2026-12-02（前端迁移 Vue 3 + Vite 后按代码全量对账；pom 版本 3.0.0 尚未打 tag，最新发布 tag 为 v2.0.1）*
 
 </div>
