@@ -13,17 +13,6 @@
       <content-list :contentList="item.list"></content-list>
     </div>
 
-<!--    <div v-if="loginIn">-->
-<!--      &lt;!&ndash; 如果 condition 为真，渲染这个 div &ndash;&gt;-->
-<!--      <div class="section" v-for="item in recommendedsongsList" :key="item.name">-->
-<!--        <div class="section-title"><i :class="item.icon" style="font-size: 34px;"></i>-->
-<!--          <b style="font-size: 32px;">-->
-<!--            {{ item.name }}-->
-<!--          </b>-->
-<!--        </div>-->
-<!--        <content-list :contentList="item.list"></content-list>-->
-<!--      </div>-->
-<!--    </div>-->
     <div v-if="loginIn">
       <!-- 如果 condition 为真，渲染这个 div -->
       <div class="section" v-for="item in recommendedsongsList" :key="item.name">
@@ -50,9 +39,9 @@
           <el-table-column
             label="标签"
             width="120">
-            <template slot-scope="scope">
-              <el-tag v-if="isNewSong(scope.row.createTime)" 
-                      type="success" size="mini">
+            <template #default="scope">
+              <el-tag v-if="isNewSong(scope.row.createTime)"
+                      type="success" size="small">
                 🎵 新歌
               </el-tag>
             </template>
@@ -60,18 +49,16 @@
           <el-table-column
             label="操作"
             width="200">
-            <template slot-scope="scope">
-              <el-button 
-                size="mini" 
+            <template #default="scope">
+              <el-button
+                size="small"
                 type="primary"
-                icon="el-icon-video-play"
                 @click="playSong(scope.row)">
                 播放
               </el-button>
-              <el-button 
-                size="mini" 
+              <el-button
+                size="small"
                 type="success"
-                icon="el-icon-star-on"
                 @click="collectSong(scope.row)">
                 收藏
               </el-button>
@@ -81,143 +68,127 @@
       </div>
     </div>
     </div>
-
 </template>
 
-<script>
-import Swiper from "../components/Swiper";
-import contentList from "../components/ContentList";
-import {getAllSinger, getAllSongList, getRecommendedsongsList, setCollect} from "../api/index";
-import {mixin} from '../mixins';
+<script setup lang="ts">
+import { ref, computed } from 'vue'
+import { ElMessage } from 'element-plus'
+import Swiper from '../components/Swiper.vue'
+import ContentList from '../components/ContentList.vue'
+import { getAllSinger, getAllSongList, getRecommendedsongsList as fetchRecommendedSongsList, setCollect } from '../api/index'
+import { useConfigureStore } from '../store/configure'
+import { useUserStore } from '../store/user'
+import { usePlayer } from '../composables/usePlayer'
+import { notify, errorMessage } from '../utils/common'
+import type { Song, TempAlbum } from '../types'
 
-export default {
-  name: "home",
-  mixins: [mixin],
-  components: {
-    Swiper,
-    contentList,
-  },
-  data() {
-   const loginIn = JSON.parse(window.sessionStorage.getItem('loginIn'))
-    return {
-      loginIn:loginIn,
-      songsList: [
-        {name: "歌单", list: [], icon: "iconfont icon-r-list"},
-        {name: "歌手", list: [], icon: "iconfont icon-r-love"},
-      ],
-      recommendedsongsList: [
-        {name: "推荐歌曲", list: [], icon: "iconfont icon-r-list"},
-      ],
-      tableData: []  // 初始化为空数组，等待后端数据
-    };
-  },
-  created() {
-    this.getSongList();
-    this.getSinger();
-    this.getRecommendedsongsList();
+const configureStore = useConfigureStore()
+const userStore = useUserStore()
+const { toplay } = usePlayer()
 
-  },
-  methods: {
-    // 原本四处 catch 是逐字复制的同一套逻辑：改一处就会漏掉其余三处。
-    // 其中那个把 TypeError 消息当字符串比较再换成 Network Error 的判断也一并收拢，
-    // 至少现在只有一份需要解释。
-    showRequestError(e) {
-      let message;
-      if (e && e.data !== undefined) {
-        message = e.data;
-      } else if (
-        String(e) ===
-        "TypeError: Cannot read properties of undefined (reading 'status')"
-      ) {
-        message = "Network Error";
+const loginIn = computed(() => configureStore.loginIn)
+const userId = computed(() => userStore.userId)
+
+const songsList = ref<Array<{ name: string; list: TempAlbum[]; icon: string }>>([
+  { name: '歌单', list: [], icon: 'iconfont icon-r-list' },
+  { name: '歌手', list: [], icon: 'iconfont icon-r-love' }
+])
+const recommendedsongsList = ref<Array<{ name: string; list: TempAlbum[]; icon: string }>>([
+  { name: '推荐歌曲', list: [], icon: 'iconfont icon-r-list' }
+])
+const tableData = ref<Song[]>([])
+
+// 统一把失败原因转成可读文案（axios 拦截器已把错误归一为 err.userMessage）
+function showRequestError(e: unknown) {
+  ElMessage({
+    showClose: true,
+    message: errorMessage(e),
+    type: 'error',
+    duration: 5000
+  })
+}
+
+function getSongList() {
+  // 获取前十条歌单
+  getAllSongList()
+    .then((res) => {
+      songsList.value[0].list = (res.data || []).slice(0, 10)
+    })
+    .catch((e) => showRequestError(e))
+}
+
+function getSinger() {
+  // 获取前十名歌手
+  getAllSinger()
+    .then((res) => {
+      songsList.value[1].list = (res.data || []).slice(0, 10)
+    })
+    .catch((e) => showRequestError(e))
+}
+
+function getRecommendedsongsList() {
+  // 不再从 sessionStorage 取 userId 传参：推荐结果属于谁由令牌决定
+  fetchRecommendedSongsList()
+    .then((res) => {
+      if (res.code === 20000 || res.success === true) {
+        tableData.value = res.data
+        notify(`为您智能推荐 ${res.data.length} 首歌曲`, 'success')
       } else {
-        message = e;
+        ElMessage({
+          showClose: true,
+          message: res.message || '获取推荐歌曲失败',
+          type: 'error',
+          duration: 5000
+        })
       }
-      this.$message({
-        showClose: true,
-        message: message,
-        type: "error",
-        duration: 5000,
-      });
-    },
-    getSongList() {
-      //获取前十条歌单
-      getAllSongList()
-        .then((res) => {
-          // 后端已统一返回 R，无需再兼容裸 List 的旧形态
-          this.songsList[0].list = (res.data || []).slice(0, 10);
-        })
-        .catch((e) => this.showRequestError(e));
-    },
-    getSinger() {
-      //获取前十名歌手
-      getAllSinger()
-        .then((res) => {
-          this.songsList[1].list = (res.data || []).slice(0, 10);
-        })
-        .catch((e) => this.showRequestError(e));
-    },
-    getRecommendedsongsList() {
-      // 不再从 sessionStorage 取 userId 传参：推荐结果属于谁由令牌决定，
-      // 后端 GET /song-lists/recommended 只认 Authorization 头里的身份
-      //获取推荐歌曲
-      getRecommendedsongsList()
-        .then((res) => {
-          // 处理后端返回 R<List<Song>>
-          if (res.code === 20000 || res.success === true) {
-            this.tableData = res.data;
-            this.notify(`为您智能推荐 ${res.data.length} 首歌曲`, 'success');
-          } else {
-            this.$message({
-              showClose: true,
-              message: res.message || '获取推荐歌曲失败',
-              type: "error",
-              duration: 5000,
-            });
-          }
-        })
-        .catch((e) => this.showRequestError(e));
-    },
-    // 播放歌曲
-    playSong(song) {
-      this.$store.commit('setShowAside', true);
-      this.toplay(song.id, song.url, song.pic, 0, song.name, song.lyric);
-      this.notify(`正在播放: ${song.name}`, 'success');
-    },
-    // 收藏歌曲
-    collectSong(song) {
-      if (!this.loginIn) {
-        this.notify('请先登录', 'warning');
-        return;
+    })
+    .catch((e) => showRequestError(e))
+}
+
+// 播放歌曲
+function playSong(song: Song) {
+  configureStore.setShowAside(true)
+  toplay(song.id, song.url, song.pic, 0, song.name, song.lyric)
+  notify(`正在播放: ${song.name}`, 'success')
+}
+
+// 收藏歌曲
+function collectSong(song: Song) {
+  if (!loginIn.value) {
+    notify('请先登录', 'warning')
+    return
+  }
+
+  const params = new URLSearchParams()
+  params.append('userId', String(userId.value))
+  params.append('type', '0') // 0=歌曲
+  params.append('songId', String(song.id))
+
+  setCollect(params)
+    .then((res) => {
+      if (res.code === 20000 || res.success === true) {
+        notify('收藏成功', 'success')
+      } else {
+        notify(res.message || '收藏失败', 'error')
       }
-      
-      const params = new URLSearchParams();
-      params.append('userId', this.userId);
-      params.append('type', 0); // 0=歌曲
-      params.append('songId', song.id);
-      
-      setCollect(params)
-        .then((res) => {
-          if (res.code === 20000 || res.success === true) {
-            this.notify('收藏成功', 'success');
-          } else {
-            this.notify(res.message || '收藏失败', 'error');
-          }
-        })
-        .catch(() => {
-          this.notify('收藏失败', 'error');
-        });
-    },
-    // 判断是否为新歌（30天内）
-    isNewSong(createTime) {
-      if (!createTime) return false;
-      const now = new Date().getTime();
-      const create = new Date(createTime).getTime();
-      const days = (now - create) / (1000 * 60 * 60 * 24);
-      return days <= 30;
-    },
-  },
-};
+    })
+    .catch(() => {
+      notify('收藏失败', 'error')
+    })
+}
+
+// 判断是否为新歌（30天内）
+function isNewSong(createTime: string | undefined) {
+  if (!createTime) return false
+  const now = new Date().getTime()
+  const create = new Date(createTime).getTime()
+  const days = (now - create) / (1000 * 60 * 60 * 24)
+  return days <= 30
+}
+
+getSongList()
+getSinger()
+getRecommendedsongsList()
 </script>
 
 <style lang="scss" scoped>
