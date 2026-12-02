@@ -9,9 +9,9 @@
             </div>
             <ul class="info">
                 <li v-if="singer.sex == 0 || singer.sex == 1">
-                    {{ attachSex(singer.sex) }}
+                    {{ changeSex(singer.sex) }}
                 </li>
-                <li>生日：{{ singer.birth | dateFormat }}</li>
+                <li>生日：{{ formatDate(singer.birth) }}</li>
                 <li>故乡：{{ singer.location }}</li>
             </ul>
         </div>
@@ -22,85 +22,47 @@
             </div>
             <div class="content">
                 <album-content :songList="listOfSongs">
-                    <template slot="title">歌单</template>
+                    <template #title>歌单</template>
                 </album-content>
             </div>
         </div>
     </div>
 </template>
-<script>
-import { mixin } from "../mixins";
-import { mapGetters } from "vuex";
-import { songOfSingerId } from "../api/index";
-import AlbumContent from "../components/AlbumContent";
-export default {
-    name: "singer-album",
-    mixins: [mixin],
-    components: {
-        AlbumContent,
-    },
-    data() {
-        return {
-            singerId: "", //前面传来的歌手id
-            singer: {
-                name: "",
-                introduction: "",
-                birth: "",
-                sex: "",
-                pic: "",
-            }, //当前歌手信息
-        };
-    },
-    computed: {
-        ...mapGetters([
-            "listOfSongs", //当前播放列表
-            "tempList", //当前歌手对象
-            "loginIn", //用户是否已登录
-            "userId", //当前登录用户id
-        ]),
-    },
-    created() {
-        this.singerId = this.$route.params.id;
-        this.singer = this.tempList;
-        this.getSongOfSingerId();
-    },
-    methods: {
-        //根据歌手id查询歌曲
-        getSongOfSingerId() {
-            songOfSingerId(this.singerId)
-                .then((res) => {
-                    this.$store.commit("setListOfSongs", res);
-                })
-                .catch((err) => {
-                    console.error(err);
-                    this.notify((err && err.userMessage) || '请求失败，请稍后重试', 'error');
-                });
-        },
-        //获取性别
-        attachSex(value) {
-            if (value == 0) {
-                return "女";
-            } else if (value == 1) {
-                return "男";
-            }
-            return "";
-        },
-    },
-    filters: {
-        dateFormat(value) {
-            if (!value) return "";
-            const date = new Date(value);
-            const year = date.getFullYear();
-            let month = date.getMonth() + 1;
-            let day = date.getDate();
 
-            // 月、日、小时、分钟、秒小于10时补0
-            month = month < 10 ? "0" + month : month;
-            day = day < 10 ? "0" + day : day;
-            return year + "-" + month + "-" + day;
-        },
-    },
-};
+<script setup lang="ts">
+import { ref, computed } from 'vue'
+import { useRoute } from 'vue-router'
+import { songOfSingerId } from '../api/index'
+import { useSongStore } from '../store/song'
+import { attachImageUrl, notify, errorMessage, formatDate, changeSex } from '../utils/common'
+import AlbumContent from '../components/AlbumContent.vue'
+import type { TempAlbum } from '../types'
+
+const route = useRoute()
+const songStore = useSongStore()
+
+const singerId = ref('') // 前面传来的歌手id
+const singer = ref<TempAlbum>({}) // 当前歌手信息
+
+const listOfSongs = computed(() => songStore.listOfSongs)
+
+singerId.value = route.params.id as string
+singer.value = songStore.tempList
+
+// 根据歌手id查询歌曲
+function getSongOfSingerId() {
+    songOfSingerId(singerId.value)
+        .then((res) => {
+            // 歌曲数组在 res.data，此前误把整个 R 信封当列表提交进 store
+            songStore.setListOfSongs(res.data || [])
+        })
+        .catch((err) => {
+            console.error(err)
+            notify(errorMessage(err), 'error')
+        })
+}
+
+getSongOfSingerId()
 </script>
 
 <style lang="scss" scoped>
