@@ -13,27 +13,15 @@
   </div>
 </template>
 
-<script>
-import TheHeader from './components/TheHeader';
-import ScrollTop from './components/ScrollTop';
-import TheFooter from './components/TheFooter';
-import SongAudio from './components/SongAudio';
-import TheAside from './components/TheAside';
-import PlayBar from './components/PlayBar';
-
-export default {
-  name: 'App',
-  components: {
-    TheHeader,
-    ScrollTop,
-    SongAudio,
-    TheAside,
-    TheFooter,
-    PlayBar
-  }
-}
+<script setup lang="ts">
+import TheHeader from './components/TheHeader.vue'
+import ScrollTop from './components/ScrollTop.vue'
+import TheFooter from './components/TheFooter.vue'
+import SongAudio from './components/SongAudio.vue'
+import TheAside from './components/TheAside.vue'
+import PlayBar from './components/PlayBar.vue'
 </script>
 
-<style  lang="scss" scoped>
+<style lang="scss" scoped>
 @import './assets/css/app.scss';
 </style>
