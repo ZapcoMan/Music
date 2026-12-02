@@ -29,8 +29,6 @@ import type { R } from '../types'
 
 const userStore = useUserStore()
 
-const userId = computed(() => userStore.userId)
-
 // el-upload 走原生 XHR，不经过 axios 请求拦截器，需自行携带 Token
 const uploadHeaders = computed(() => ({ Authorization: localStorage.getItem('userToken') || '' }))
 
