@@ -13,7 +13,7 @@
                 <el-input v-model="loginForm.username" placeholder="用户名"></el-input>
             </el-form-item>
             <el-form-item prop="password" label="密码">
-                <el-input type="password" v-model="loginForm.password" placeholder="密码" @keyup.enter.native="handleLoginIn"></el-input>
+                <el-input type="password" v-model="loginForm.password" placeholder="密码" @keyup.enter="handleLoginIn"></el-input>
             </el-form-item>
 
             <div class="login-btn">
@@ -24,84 +24,82 @@
     </div>
 </div>
 </template>
-<script>
-import loginLogo from '../components/LoginLogo'
-import {mixin} from '../mixins'
-import {loginIn} from '../api/index'
 
-export default {
-    name: 'login-in',
-    mixins: [mixin],
-    components: {
-        loginLogo
-    },
-    data() {
-        return {
-            loginForm: {
-                username: '',       //用户名
-                password: '',       //密码
-            },
-            rules: {
-                username: [
-                    { required: true, trigger: 'blur',message: '请输入用户名' }
-                ],
-                password: [
-                    { required: true, trigger: 'blur',message: '请输入密码' }
-                ]
-            }
-        }
-    },
-    mounted() {
-        this.changeIndex('登录');
-    },
-    beforeDestroy() {
-        // 清掉"两秒后跳首页"的定时器：这期间用户若主动离开本页，
-        // 未清理的回调仍会执行，把人莫名拽回首页
-        if (this.redirectTimer) {
-            clearTimeout(this.redirectTimer);
-        }
-    },
-    methods:{
-        handleLoginIn(){
-            let _this = this;
-            let params = new URLSearchParams();
-            params.append('username',this.loginForm.username);
-            params.append('password',this.loginForm.password);
-            loginIn(params)
-                .then(res => {
-                    if(res.code == 20000 || res.success === true){
-                        _this.notify(res.message || '登录成功','success');
-                        
-                        // 保存Token
-                        if (res.data && res.data.token) {
-                            localStorage.setItem('userToken', res.data.token);
-                        }
-                        
-                        _this.$store.commit('setLoginIn',true);
-                        _this.$store.commit('setUserId',res.data.userMsg.id);
-                        _this.$store.commit('setUsername',res.data.userMsg.username);
-                        _this.$store.commit('setAvator',res.data.userMsg.avator);
-                        _this.redirectTimer = setTimeout(function(){
-                            _this.changeIndex('首页');
-                            _this.$router.push({path: '/'});
-                        },2000);
-                    }else{
-                        _this.notify(res.message || '用户名或密码错误','error');
-                    }
-                })
-                .catch(err => {
-                    _this.notify('用户名或密码错误','error');
-                })
-        },
-        goSignUp(){
-            this.changeIndex('注册');
-            this.$router.push({path: '/sign-up'});
-        },
-        changeIndex(value){
-            this.$store.commit('setActiveName',value);
-        }
-    }
+<script setup lang="ts">
+import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { useRouter } from 'vue-router'
+import type { FormRules } from 'element-plus'
+import { loginIn } from '../api/index'
+import { useConfigureStore } from '../store/configure'
+import { useUserStore } from '../store/user'
+import { notify } from '../utils/common'
+
+const router = useRouter()
+const configureStore = useConfigureStore()
+const userStore = useUserStore()
+
+const loginForm = ref({
+    username: '', // 用户名
+    password: '' // 密码
+})
+
+const rules: FormRules = {
+    username: [{ required: true, trigger: 'blur', message: '请输入用户名' }],
+    password: [{ required: true, trigger: 'blur', message: '请输入密码' }]
 }
+
+let redirectTimer: ReturnType<typeof setTimeout> | undefined
+
+function handleLoginIn() {
+    const params = new URLSearchParams()
+    params.append('username', loginForm.value.username)
+    params.append('password', loginForm.value.password)
+    loginIn(params)
+        .then((res) => {
+            if (res.code == 20000 || res.success === true) {
+                notify(res.message || '登录成功', 'success')
+
+                // 保存Token
+                if (res.data && res.data.token) {
+                    localStorage.setItem('userToken', res.data.token)
+                }
+
+                configureStore.setLoginIn(true)
+                userStore.setUserId(res.data.userMsg.id)
+                userStore.setUsername(res.data.userMsg.username)
+                userStore.setAvator(res.data.userMsg.avator)
+                redirectTimer = setTimeout(() => {
+                    configureStore.setActiveName('首页')
+                    router.push({ path: '/' })
+                }, 2000)
+            } else {
+                notify(res.message || '用户名或密码错误', 'error')
+            }
+        })
+        .catch(() => {
+            notify('用户名或密码错误', 'error')
+        })
+}
+
+function goSignUp() {
+    configureStore.setActiveName('注册')
+    router.push({ path: '/sign-up' })
+}
+
+function changeIndex(value: string) {
+    configureStore.setActiveName(value)
+}
+
+onMounted(() => {
+    changeIndex('登录')
+})
+
+onBeforeUnmount(() => {
+    // 清掉"两秒后跳首页"的定时器：这期间用户若主动离开本页，未清理的回调仍会执行
+    if (redirectTimer) {
+        clearTimeout(redirectTimer)
+    }
+})
 </script>
 
 <style lang="scss" scoped>
