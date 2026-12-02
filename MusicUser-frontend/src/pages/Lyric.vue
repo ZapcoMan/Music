@@ -1,4 +1,4 @@
-  <!--
+<!--
  * 歌词
 -->
 <template>
@@ -16,110 +16,91 @@
     </div>
   </div>
 </template>
-<script>
-import { mixin } from "../mixins";
-import { mapGetters } from "vuex";
-import { songOfSongId } from "../api/index";
 
-export default {
-  name: "lyric",
-  mixins: [mixin],
-  data() {
-    return {
-      lyr: [], //当前歌曲的歌词
-      songId: "", //当前歌曲id
-    };
-  },
-  computed: {
-    ...mapGetters([
-      "curTime", //当前歌曲播放到的位置
-      "id", //当前播放的歌曲id
-      "lyric", //歌词
-      "listIndex", //当前歌曲在歌单中的位置
-      "listOfSongs", //当前歌单列表
-    ]),
-  },
-  methods: {
-    replaceLName(str) {
-      let arr = str.split("-");
-      return arr[0];
-    },
-    //获取名字后半部分--歌名
-    replaceFName(str) {
-      let arr = str.split("-");
-      return arr[1];
-    },
-    //解析歌词
-    loadFromQuery() {
-      // 从url读取参数
-      var songId = this.$route.query.songId;
-      if (songId != null && songId != "") {
-        songOfSongId(songId)
-          .then((res) => {
-            // GET /songs/{id} 返回 R<Song>，载荷在 res.data。
-            // 此前有两层错位：判空拿整个信封去比 ""（永不成立），
-            // 而后面取的都是信封上不存在的键，提交进 store 的
-            // id/url/pic/name/lyric 全是 undefined，parseLyric(undefined) 还会抛。
-            const song = res.data;
-            if (song == null || song === "") {
-              return;
-            }
+<script setup lang="ts">
+import { ref, computed, watch, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
+import { songOfSongId } from '../api/index'
+import { HOST } from '../api/http'
+import { useSongStore } from '../store/song'
+import { useConfigureStore } from '../store/configure'
+import { notify, errorMessage, replaceLName, replaceFName } from '../utils/common'
+import { parseLyric, type LyricLine } from '../utils/lyric'
 
-            this.$store.commit("setId", song.id);
-            this.$store.commit(
-              "setUrl",
-              this.$store.state.configure.HOST + song.url
-            );
-            this.$store.commit(
-              "setPicUrl",
-              this.$store.state.configure.HOST + song.pic
-            );
-            this.$store.commit("setListIndex", 0);
-            this.$store.commit("setTitle", this.replaceFName(song.name));
-            this.$store.commit("setArtist", this.replaceLName(song.name));
-            this.$store.commit("setLyric", this.parseLyric(song.lyric));
-            this.$store.commit("setIsActive", false);
-            this.lyr = this.lyric;
-          })
-          .catch((err) => {
-            console.error(err);
-            this.notify((err && err.userMessage) || '请求失败，请稍后重试', 'error');
-          });
-      } else {
-            this.lyr = this.lyric;
-      }
-    },
-  },
-  mounted() {
-    this.loadFromQuery();
-  },
-  watch: {
-    id: function () {
-      this.lyr = this.parseLyric(this.listOfSongs[this.listIndex].lyric);
-    },
-    curTime: function () {
-      if (this.lyr.length > 0) {
-        for (let i = 0; i < this.lyr.length; i++) {
-          if (this.curTime >= this.lyr[i][0]) {
-            for (let j = 0; j < this.lyr.length; j++) {
-              document.querySelectorAll(".has-lyric li")[j].style.color =
-                "#000";
-              document.querySelectorAll(".has-lyric li")[j].style.fontSize =
-                "15px";
-            }
-            if (i >= 0) {
-              document.querySelectorAll(".has-lyric li")[i].style.color =
-                "#95d2f6";
-              document.querySelectorAll(".has-lyric li")[i].style.fontSize =
-                "25px";
-            }
-          }
+const route = useRoute()
+const songStore = useSongStore()
+const configureStore = useConfigureStore()
+
+const lyr = ref<LyricLine[]>([]) // 当前歌曲的歌词
+
+const curTime = computed(() => songStore.curTime)
+const id = computed(() => songStore.id)
+const listIndex = computed(() => songStore.listIndex)
+const listOfSongs = computed(() => songStore.listOfSongs)
+
+// 从url读取参数（分享链接 ?songId=xxx）
+function loadFromQuery() {
+  const songIdParam = route.query.songId as string | undefined
+  if (songIdParam != null && songIdParam != '') {
+    songOfSongId(songIdParam)
+      .then((res) => {
+        const song = res.data
+        if (!song) {
+          return
+        }
+        songStore.setId(song.id)
+        songStore.setUrl(HOST + song.url)
+        songStore.setPicUrl(HOST + song.pic)
+        songStore.setListIndex(0)
+        songStore.setTitle(replaceFName(song.name))
+        songStore.setArtist(replaceLName(song.name))
+        songStore.setLyric(parseLyric(song.lyric))
+        configureStore.setIsActive(false)
+        lyr.value = songStore.lyric
+      })
+      .catch((err) => {
+        console.error(err)
+        notify(errorMessage(err), 'error')
+      })
+  } else {
+    lyr.value = songStore.lyric
+  }
+}
+
+// id 变化时重算当前曲目歌词
+watch(id, () => {
+  const song = listOfSongs.value[listIndex.value]
+  if (song) {
+    lyr.value = parseLyric(song.lyric)
+  }
+})
+
+// 播放进度推进时高亮当前行
+watch(curTime, () => {
+  if (lyr.value.length > 0) {
+    for (let i = 0; i < lyr.value.length; i++) {
+      if (curTime.value >= lyr.value[i][0]) {
+        const items = document.querySelectorAll('.has-lyric li')
+        for (let j = 0; j < items.length; j++) {
+          const el = items[j] as HTMLElement
+          el.style.color = '#000'
+          el.style.fontSize = '15px'
+        }
+        const current = items[i] as HTMLElement | undefined
+        if (current) {
+          current.style.color = '#95d2f6'
+          current.style.fontSize = '25px'
         }
       }
-    },
-  },
-};
+    }
+  }
+})
+
+onMounted(() => {
+  loadFromQuery()
+})
 </script>
+
 <style lang="scss" scoped>
 @import "../assets/css/lyric.scss";
 </style>
