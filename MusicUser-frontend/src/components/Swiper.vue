@@ -11,19 +11,8 @@
     </div>
 </template>
 
-<script>
-import {swiperList} from '../assets/data/swiper'
-export default {
-  name: 'swiper',
-  data () {
-    return {
-      swiperList: []
-    }
-  },
-  created () {
-    this.swiperList = swiperList
-  }
-}
+<script setup lang="ts">
+import { swiperList } from '../assets/data/swiper'
 </script>
 
 <style lang="scss" scoped>
