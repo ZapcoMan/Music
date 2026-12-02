@@ -1,5 +1,5 @@
 <!--
- * 专辑内容
+ * 专辑内容（歌单/歌手页的歌曲列表）
 -->
 <template>
     <div class="content">
@@ -29,22 +29,17 @@
        </ul>
     </div>
 </template>
-<script>
-// eslint-disable-next-line no-unused-vars
-import {mapGetters} from 'vuex'
-import {mixin} from '../mixins'
-export default {
-  name: 'album-content',
-  mixins: [mixin],
-  props: {
-    // 对象形式才会做类型校验；引用类型必须用工厂函数给默认值，
-    // 直接写 default: [] 会让所有实例共用同一个数组
-    songList: {
-      type: Array,
-      default: () => [],
-    },
-  },
-}
+
+<script setup lang="ts">
+import { replaceLName, replaceFName } from '../utils/common'
+import { usePlayer } from '../composables/usePlayer'
+import type { Song } from '../types'
+
+withDefaults(defineProps<{ songList?: Song[] }>(), {
+    songList: () => []
+})
+
+const { toplay } = usePlayer()
 </script>
 
 <style lang="scss" scoped>
