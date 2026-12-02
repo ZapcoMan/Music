@@ -12,58 +12,59 @@
                 <div>
                     将文件拖到此处，或<span style="color:blue">修改头像</span>
                 </div>
-                <div slot="tip">只能上传jpg/png文件，且不能超过10MB</div>
+                <template #tip>
+                    <div>只能上传jpg/png文件，且不能超过10MB</div>
+                </template>
             </el-upload>
         </div>
     </div>
 </template>
-<script>
-import {mapGetters} from 'vuex'
-import {mixin} from '../mixins'
 
-export default {
-    name: 'upload',
-    mixins: [mixin],
-    computed:{
-        ...mapGetters([
-            'userId'
-        ]),
-        // el-upload 走原生 XHR，不经过 axios 请求拦截器，需自行携带 Token
-        uploadHeaders() {
-            return { Authorization: localStorage.getItem('userToken') || '' };
-        }
-    },
-    methods:{
-        //上传地址
-        uploadUrl(){
-            return `${this.$store.state.configure.API_HOST}/consumers/${this.userId}/avatar`
-        },
-         //上传成功
-        handleAvatorSuccess(res,file){
-            if(res.code == 20000 || res.success === true){
-                this.$store.commit('setAvator',res.data.avator);
-                this.notify(res.message || '修改成功','success');
-            }else{
-                this.notify(res.message || '修改失败','error');
-            }
-        },
-        //上传之前的校验
-        beforeAvatorUpload(file){
-            const isJPG = file.type=='image/jpeg';
-            const isLt10M = file.size /1024/1024<10;
-            if(!isJPG){
-                this.notify('上传头像图片只能是JPG格式','error');
-                return false;
-            }
-            if(!isLt10M){
-                this.notify('上传头像图片不能大于10MB','error');
-                return false;
-            }
-            return true;
-        }
+<script setup lang="ts">
+import { computed } from 'vue'
+import { API_HOST } from '../api/http'
+import { useUserStore } from '../store/user'
+import { notify } from '../utils/common'
+import type { R } from '../types'
+
+const userStore = useUserStore()
+
+const userId = computed(() => userStore.userId)
+
+// el-upload 走原生 XHR，不经过 axios 请求拦截器，需自行携带 Token
+const uploadHeaders = computed(() => ({ Authorization: localStorage.getItem('userToken') || '' }))
+
+// 上传地址
+function uploadUrl() {
+    return `${API_HOST}/consumers/${userStore.userId}/avatar`
+}
+
+// 上传成功
+function handleAvatorSuccess(res: R<{ avator: string }>) {
+    if (res.code == 20000 || res.success === true) {
+        userStore.setAvator(res.data.avator)
+        notify(res.message || '修改成功', 'success')
+    } else {
+        notify(res.message || '修改失败', 'error')
     }
 }
+
+// 上传之前的校验
+function beforeAvatorUpload(file: File) {
+    const isJPG = file.type == 'image/jpeg'
+    const isLt10M = file.size / 1024 / 1024 < 10
+    if (!isJPG) {
+        notify('上传头像图片只能是JPG格式', 'error')
+        return false
+    }
+    if (!isLt10M) {
+        notify('上传头像图片不能大于10MB', 'error')
+        return false
+    }
+    return true
+}
 </script>
+
 <style lang="scss" scoped>
 @import '../assets/css/upload.scss';
 </style>
