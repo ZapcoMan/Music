@@ -6,26 +6,21 @@
        <album-content :songList="listOfSongs"></album-content>
     </div>
 </template>
-<script>
-import {mapGetters} from "vuex";
-import {mixin} from "../../mixins";
-import AlbumContent from "../AlbumContent";
 
-export default {
-    name: 'search-songs',
-    components:{
-        AlbumContent
-    },
-    mixins: [mixin],
-    computed:{
-        ...mapGetters([
-            'listOfSongs'
-        ])
-    },
-    mounted() {
-        this.getSong();
-    }
-}
+<script setup lang="ts">
+import { computed, onMounted } from 'vue'
+import { useSongStore } from '../../store/song'
+import { usePlayer } from '../../composables/usePlayer'
+import AlbumContent from '../AlbumContent.vue'
+
+const songStore = useSongStore()
+const { getSong } = usePlayer()
+
+const listOfSongs = computed(() => songStore.listOfSongs)
+
+onMounted(() => {
+    getSong()
+})
 </script>
 
 <style lang="scss" scoped>
