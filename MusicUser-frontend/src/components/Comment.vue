@@ -27,12 +27,11 @@
       >
     </div>
 
-<!--      <el-tag type="info"  v-for="(item, index) in featuredComment" :key="index">{{featuredComment[index]}}</el-tag>-->
     <div class="tag-group">
       <span class="tag-group__title">精选评论：</span>
       <el-tag
         v-for="word in featuredComment" :key="word" type="info"
-        effect="plain" size="medium">
+        effect="plain">
         {{ word }}
       </el-tag>
     </div>
@@ -51,8 +50,7 @@
         </div>
         <div
           class="up"
-          ref="up"
-          @click="postUp(item.id, item.up, index)"
+          @click="postUp(item.id, $event)"
         >
           <svg class="icon">
             <use xlink:href="#icon-zan"></use>
@@ -64,151 +62,148 @@
   </div>
 </template>
 
-<script>
-  import {mixin} from "../mixins";
-  import {mapGetters} from "vuex";
-  import {setComment, setLike, getAllComment, getUserOfId, getfeaturedComment} from "../api/index";
+<script setup lang="ts">
+import { ref, computed, onMounted } from 'vue'
+import {
+  setComment,
+  setLike,
+  getAllComment,
+  getUserOfId,
+  getfeaturedComment as fetchFeaturedComment
+} from '../api/index'
+import { useConfigureStore } from '../store/configure'
+import { useUserStore } from '../store/user'
+import { attachImageUrl, notify, errorMessage } from '../utils/common'
+import type { Comment } from '../types'
 
-  export default {
-    name: "comment",
-    mixins: [mixin],
-    props: {
-      // 写成对象而不是数组：数组形式的 props 不会做任何类型校验，
-      // 父组件传错类型（比如把 id 传成字符串）只会在运行时报错
-      playId: {
-        type: [Number, String],
-        default: null,
-      }, // 歌曲或歌单id
-      type: {
-        type: [Number, String],
-        default: 0,
-      }, // 0歌曲、1歌单
-    },
-    computed: {
-      ...mapGetters([
-        "id", // 歌曲或歌单id
-        "loginIn", // 用户是否已登录
-        "userId", // 当前登录用户id
-        "avator", // 当前登录用户头像
-      ]),
-    },
-    data() {
-      return {
-        textarea: "", // 存放输入的评论内容
-        commentList: [], // 存放评论列表
-        userPic: [], // 用户的头像
-        userName: [], // 用户的昵称
-        // 精选评论由 getfeaturedComment 接口在 mounted 里填充，这里只留空初始值。
-        // 此前初值是 ['11','很好','很棒'] 三个示例串，接口返回前会先闪出这三个假标签，
-        // 看着像后端数据其实是硬编码——空数组才是正确的初始状态
-        featuredComment: []
-      };
-    },
-    mounted() {
-      this.getComment();
-      this.getfeaturedComment();
-    },
-    methods: {
-      // 提交评论
-      postComment() {
-        if (this.loginIn) {
-          let params = new URLSearchParams();
-          // eslint-disable-next-line eqeqeq
-          if (this.type == 0) {
-            params.append("songId", this.playId);
-          } else {
-            params.append("songListId", this.playId);
+const props = withDefaults(
+  defineProps<{
+    playId?: number | string | null
+    type?: number | string
+  }>(),
+  {
+    playId: null,
+    type: 0
+  }
+)
+
+const configureStore = useConfigureStore()
+const userStore = useUserStore()
+
+const loginIn = computed(() => configureStore.loginIn)
+const userId = computed(() => userStore.userId)
+const avator = computed(() => userStore.avator)
+
+const textarea = ref('') // 存放输入的评论内容
+const commentList = ref<Comment[]>([]) // 存放评论列表
+const userPic = ref<string[]>([]) // 用户的头像
+const userName = ref<string[]>([]) // 用户的昵称
+const featuredComment = ref<string[]>([]) // 精选评论
+
+// 提交评论
+function postComment() {
+  if (loginIn.value) {
+    const params = new URLSearchParams()
+    if (props.type == 0) {
+      params.append('songId', String(props.playId))
+    } else {
+      params.append('songListId', String(props.playId))
+    }
+    params.append('userId', String(userId.value))
+    params.append('type', String(props.type))
+    params.append('content', textarea.value)
+    setComment(params)
+      .then((res) => {
+        if (res.code == 20000 || res.success === true) {
+          notify(res.message || '评论成功', 'success')
+          textarea.value = ''
+          getComment()
+        } else {
+          notify(res.message || '评论失败', 'error')
+        }
+      })
+      .catch(() => {
+        notify('评论失败', 'error')
+      })
+  } else {
+    notify('请先登录', 'warning')
+  }
+}
+
+// 评论列表
+function getComment() {
+  getAllComment(props.type, props.playId as number | string)
+    .then((res) => {
+      // 后端统一返回 R 后，评论数组在 res.data
+      const list = res.data || []
+      commentList.value = list
+      for (const item of list) {
+        getUsers(item.userId)
+      }
+    })
+    .catch(() => {
+      notify('评论加载失败', 'error')
+    })
+}
+
+// 获取用户的头像和昵称
+function getUsers(id: number) {
+  getUserOfId(id)
+    .then((res) => {
+      // GET /consumers/{id} 返回 R<ConsumerPublicVo>，已注销账号 data 为 null，需容错
+      const publicInfo = res.data
+      userPic.value.push(publicInfo?.avator || '')
+      userName.value.push(publicInfo?.username || '已注销用户')
+    })
+    .catch(() => {
+      notify('出错了', 'error')
+    })
+}
+
+// 精选评论：只有歌单评论（type=1）才有后端高频词端点
+function loadFeaturedComment() {
+  fetchFeaturedComment(props.playId as number | string)
+    .then((res) => {
+      featuredComment.value = res.data
+    })
+    .catch((err) => {
+      notify(errorMessage(err) || '精选评论加载失败', 'error')
+    })
+}
+
+// 给某一个评论点赞
+function postUp(id: number, e: MouseEvent) {
+  if (loginIn.value) {
+    // 只把评论 id 放进路径：点赞数由服务端按当前值原子自增
+    setLike(id)
+      .then((res) => {
+        if (res.code == 20000 || res.success === true) {
+          const el = e.currentTarget as HTMLElement
+          const svg = el.children[0] as HTMLElement | undefined
+          if (svg) {
+            svg.style.color = '#2796cd'
           }
-          params.append("userId", this.userId);
-          params.append("type", this.type);
-          params.append("content", this.textarea);
-          setComment(params)
-            .then((res) => {
-              if (res.code == 20000 || res.success === true) {
-                this.notify(res.message || "评论成功", "success");
-                this.textarea = "";
-                this.getComment();
-              } else {
-                this.notify(res.message || "评论失败", "error");
-              }
-            })
-            .catch((_err) => {
-              this.notify("评论失败", "error");
-            });
+          getComment()
         } else {
-          this.rank = null;
-          this.notify("请先登录", "warning");
+          notify(res.message || '点赞失败', 'error')
         }
-      },
-      // 评论列表
-      getComment() {
-        getAllComment(this.type, this.playId)
-          .then((res) => {
-            // 后端统一返回 R 后，评论数组在 res.data
-            const list = res.data || [];
-            this.commentList = list;
-            for (let item of list) {
-              this.getUsers(item.userId);
-            }
-          })
-          .catch((_err) => {
-            this.notify("评论加载失败", "error");
-          });
-      },
-      // 获取用户的头像和昵称
-      getUsers(id) {
-        getUserOfId(id)
-          .then((res) => {
-            // GET /consumers/{id} 返回 R<ConsumerPublicVo>，载荷在 res.data；
-            // 此前直接取 res.avator，取到的是信封上不存在的键，
-            // 评论区推出来的一直是 undefined。
-            // 该端点对已注销账号刻意返回空载荷（见 ConsumerController 的说明），
-            // 所以这里必须容错，不能假定 data 一定有值。
-            const publicInfo = res.data;
-            this.userPic.push(publicInfo ? publicInfo.avator : "");
-            this.userName.push(publicInfo ? publicInfo.username : "已注销用户");
-          })
-          .catch((_err) => {
-            this.notify("出错了", "error");
-          });
-      },
-      getfeaturedComment(){
-        const  id = this.playId;
-        getfeaturedComment(id).then((res) =>{
-          this.featuredComment = res.data;
-        }).catch((err) => {
-          this.notify((err && err.userMessage) || '精选评论加载失败', 'error');
-        });
-      },
-      // 给某一个评论点赞
-      postUp(id, up, index) {
-        if (this.loginIn) {
-          // 只把评论 id 放进路径：点赞数由服务端按当前值原子自增，
-          // 前端提交的 up 一律不采纳（此前客户端传多少就涨多少，一次请求即可刷数）
-          setLike(id)
-            .then((res) => {
-              if (res.code == 20000 || res.success === true) {
-                this.$refs.up[index].children[0].style.color =
-                  "#2796cd";
-                this.getComment();
-              } else {
-                this.notify(res.message || "点赞失败", "error");
-              }
-            })
-            .catch((_err) => {
-              this.notify("点赞失败", "error");
-            });
-        } else {
-          this.rank = null;
-          this.notify("请先登录", "warning");
-        }
-      },
-    },
-  };
+      })
+      .catch(() => {
+        notify('点赞失败', 'error')
+      })
+  } else {
+    notify('请先登录', 'warning')
+  }
+}
+
+onMounted(() => {
+  getComment()
+  if (props.type == 1) {
+    loadFeaturedComment()
+  }
+})
 </script>
+
 <style lang="scss" scoped>
-  @import "../assets/css/comment.scss";
-  /* element-ui 样式已由 main.js 从 node_modules 引入；
-     这里再从 unpkg 拉一份 2.15.14 会与本地 ^2.15.6 版本不一致，
-     同一组件出现两套 CSS，改样式时看不出哪份生效 */
+@import "../assets/css/comment.scss";
 </style>
