@@ -5,6 +5,7 @@
 > 现状：全部业务接口在 `/api/v1` 下；统一返回体 `R<T>`（`success`/`code` 20000/20001/20002/`message`/`data`，无 `dataMap`）；
 > prod 的 `JWT_SECRET` 无默认值，缺失即启动失败。关键口径见本文标注“现状”的小节与
 > [FIX-LOG-2026-11.md](FIX-LOG-2026-11.md)、[CHANGELOG.md](../CHANGELOG.md)。
+> 前端已迁移 Vue 3 + Vite，下方「前端集成」一节的示例已按当前源码重绘。
 
 ## 📋 概述
 
@@ -214,37 +215,49 @@ jwt:
 
 ### 后台管理端（MusicAdmin-frontend）
 
-**Login.vue - 保存Token**
-```javascript
-if (res.data && res.data.token) {
-    localStorage.setItem('adminToken', res.data.token);
-}
+**Login.vue（`<script setup lang="ts">`）- 保存Token**
+```ts
+getLoginStatus(params)
+    .then((res) => {
+        if (res.code == 20000 || res.success === true) {
+            if (res.data && res.data.token) {
+                localStorage.setItem('adminToken', res.data.token)
+            }
+            localStorage.setItem('userName', ruleForm.username)
+            router.push('/Info')
+        }
+    })
 ```
 
-**http.js - 自动携带Token**
-```javascript
-axios.interceptors.request.use(config => {
-    const token = localStorage.getItem('adminToken');
+**src/api/http.ts - 请求拦截器自动携带裸 JWT**
+```ts
+// http 是 axios.create() 实例，不是全局 axios
+http.interceptors.request.use((config) => {
+    const token = localStorage.getItem('adminToken')
     if (token) {
-        config.headers.Authorization = token;
+        config.headers.Authorization = token   // 不带 Bearer 前缀
     }
-    return config;
-});
+    return config
+})
 ```
 
 **TheHeader.vue - 登出：先吊销再清本地（现状）**
-```javascript
-if(command == "logout"){
-    // 先让后端把当前令牌放进黑名单，再清本地。
-    // 吊销失败也照样清理并跳转，不能因后端不可达把用户困在已登录状态
-    const cleanup = () => {
-        localStorage.removeItem('adminToken');
-        localStorage.removeItem('userName');
-        this.$router.push("/");
-    };
-    adminLogout()            // DELETE /api/v1/admin/sessions
-        .then(cleanup)
-        .catch(cleanup);
+```ts
+const router = useRouter()
+
+function handleCommand(command: string | number | object): void {
+    if (command === 'logout') {
+        // 先让后端把当前令牌放进黑名单，再清本地。
+        // 吊销失败也照样清理并跳转，不能因后端不可达把用户困在已登录状态
+        const cleanup = () => {
+            localStorage.removeItem('adminToken')
+            localStorage.removeItem('userName')
+            router.push('/')
+        }
+        adminLogout()            // DELETE /api/v1/admin/sessions
+            .then(cleanup)
+            .catch(cleanup)
+    }
 }
 ```
 

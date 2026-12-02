@@ -5,6 +5,8 @@
 > 业务接口挂到 `/api/v1` 之下、动词式路径改资源式、id 进路径、部分更新用 PATCH、标签整体替换用 PUT。
 > 分析结论本身（逻辑匹配度、覆盖有效性）仍然有效，但**照抄本文的 URL 会拿到 404**。
 > 现行契约以代码与 [../CHANGELOG.md](../CHANGELOG.md) 的 v2.0.0 条目为准，本文件不逐行改写历史内容。
+> **前端已于 2026-12 整体迁移 Vue 3 + Element Plus + Vite**：正文的 Vue 2.6.11 / Element UI
+> 与旧文件名同为历史口径，现行前端口径见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
 ## 📋 报告概述
 

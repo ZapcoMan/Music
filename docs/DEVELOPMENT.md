@@ -27,19 +27,18 @@
 
 | 场景 | 管理端 | 用户端 | 端口来源 |
 |------|--------|--------|---------|
-| `npm run dev` | **9172** | **9173** | 各自 `vue.config.js` 的 `devServer.port` |
+| `npm run dev` | **9172** | **9173** | 各自 `vite.config.ts` 的 `server.port` |
 | Docker 部署（宿主机） | 8080 | 8081 | `docker-compose.yml` 的 `ports` 映射 |
 | Docker 部署（容器内） | 8080 | 8080 | `nginx.conf` 的 `listen`（nginx-unprivileged 非 root） |
 
 后端固定 **9171**（三个 profile 一致，无 `context-path`）。
 
-> ⚠️ `config/index.js` 里的 `dev.port = 8080/8081` 与 `proxyTable: {}` 属于旧
-> `webpack-dev-server` 链路。当前 `npm run dev` 走 `vue-cli-service`，**不读这个文件**；
-> `build/webpack.dev.conf.js` 也没有任何脚本引用它。改端口请改 `vue.config.js`。
+> 两个前端工程根目录的 `config/` 是迁移到 Vite 之前遗留的空目录，`npm run dev` 不读它。
+> 改端口请改 `vite.config.ts` 的 `server.port`。
 
 ### 跨域：dev 无代理，依赖后端 CORS 白名单
 
-两个前端工程的 `vue.config.js` 都只设了端口，**没有 proxy**；`config/index.js` 的 `proxyTable` 是空对象。
+两个前端工程的 `vite.config.ts` 都只设了端口，**没有 proxy**。
 浏览器直接跨域访问 `http://localhost:9171`，因此后端 CORS 白名单必须包含前端 origin。
 
 白名单唯一出处是 `SecurityConfig`（`WebMvcConfig` 不再重复定义），配置键 `security.cors.allowed-origins`：
@@ -147,24 +146,25 @@ npm install --registry=https://registry.npmmirror.com
 npm run dev              # 管理端 → http://localhost:9172，用户端 → http://localhost:9173
 ```
 
-### 双构建链路
+### 构建链路（统一 Vite）
 
-两个工程的 `package.json` scripts 完全相同，但 dev 与 build 走的是两套工具链：
+两个工程的 `package.json` scripts 完全相同，dev / build / test 都在 Vite 生态内：
 
-| 命令 | 实际执行 | 工具链 | 环境变量注入 |
-|------|---------|--------|-------------|
-| `npm run dev` | `vue-cli-service serve` | @vue/cli-service 4.5.19（内嵌 webpack 4.47.0） | cli 内置 dotenv 读 `.env` + `.env.development` |
-| `npm run build` | `node build/build.js` | webpack 3.12.0 老模板 | `webpack.prod.conf.js` → `config/prod.env.js` → `config/load-env.js` 读 `.env` + `.env.production` |
-| `npm run unit` | `jest --config test/unit/jest.conf.js --coverage` | Jest 22.4.4 + babel-jest + vue-jest | — |
-| `npm run lint` | `eslint --ext .js,.vue src test/unit` | ESLint 4.x，`plugin:vue/strongly-recommended` | — |
+| 命令 | 实际执行 | 环境变量注入 |
+|------|---------|-------------|
+| `npm run dev` | `vite` | Vite 读 `.env` + `.env.development`；端口取 `vite.config.ts` 的 `server.port` |
+| `npm run build` | `vue-tsc --noEmit && vite build` | Vite 读 `.env` + `.env.production`；`build.sourcemap=false` |
+| `npm run test` | `vitest run` | 独立 `vitest.config.ts`：`environment: jsdom`、`include: test/unit/specs/**/*.spec.ts` |
+| `npm run typecheck` | `vue-tsc --noEmit` | — |
+| `npm run preview` / `test:watch` | `vite preview` / `vitest` | — |
 
-`config/load-env.js` 是零依赖实现，优先级为 **真实环境变量 > `.env.<mode>` > `.env`**，
-输出交给 `DefinePlugin` 的字面量（字符串再包一层引号）。它只服务 build 链路；
-`config/dev.env.js` 引用的 `webpack.dev.conf.js` 当前无脚本调用，属历史遗留。
+Vite **只注入 `VITE_` 前缀**的变量，优先级为 **真实环境变量 > `.env.<mode>` > `.env`**，
+读入口是 `import.meta.env`（不再是 webpack `DefinePlugin` 的 `process.env` 文本替换）。
+两端 `config/` 是 vue-cli 时代遗留的空目录，`build/` 老模板链路已整体移除。
 
 ### 后端地址只有一个来源
 
-`src/api/http.js` 从 `process.env.VUE_APP_API_BASE_URL` 派生两个基址：
+`src/api/http.ts` 从 `import.meta.env.VITE_API_BASE_URL` 派生两个基址：
 
 - `HOST` = 该 origin，用于静态资源（`/song`、`/img`、`/userImages`）
 - `API_HOST` = 该 origin + `/api/v1`，用于业务接口（axios `baseURL`）
@@ -172,9 +172,14 @@ npm run dev              # 管理端 → http://localhost:9172，用户端 → h
 默认回落 `http://localhost:9171`。六个 `.env` 文件（两端各 `.env` / `.env.development` / `.env.production`）
 均已入库，值都是 `http://localhost:9171`，**不含任何密钥**（根 `.gitignore` 精确放行这六个文件）。
 
-> 生产构建必须覆盖：`docker build --build-arg VUE_APP_API_BASE_URL=https://api.example.com`，
-> 或设 `API_BASE_URL` 让 prod compose 传入。否则产物会把后端地址烘焙成 localhost。
-> 不要直接改 `http.js` 里的地址。
+> 生产构建必须覆盖：`docker build --build-arg VITE_API_BASE_URL=https://api.example.com`
+> （两端 Dockerfile 的 `ARG` 名即此）；走 prod compose 则是在 `.env` 里设 `API_BASE_URL`，
+> 但该通路当前未打通（见下方 ⚠️）。不要直接改 `http.ts` 里的地址。
+>
+> ⚠️ **当前 compose 未打通**：`docker-compose.yml` 与 `docker-compose.prod.yml` 的 `build.args`
+> 仍写 `VUE_APP_API_BASE_URL`，Dockerfile 声明的却是 `VITE_API_BASE_URL`。键名不匹配时
+> build arg 传不进镜像，`API_BASE_URL` 覆盖实际不生效，产物仍回落到 `.env` 里的 localhost。
+> 需把 compose 的 arg 名改为 `VITE_API_BASE_URL`（或改 Dockerfile 的 `ARG` 名），二选一。
 
 ### 请求约定
 
@@ -183,8 +188,9 @@ npm run dev              # 管理端 → http://localhost:9172，用户端 → h
 - 超时 15 秒，`withCredentials=false`
 - 响应 401 → 管理端跳 `/`、用户端跳 `/login-in`；错误提示归一为 `err.userMessage`，
   覆盖 403/404/405/413/415/429 的状态提示
-- 文件上传绕过 axios 封装，用原生 XHR/fetch 自携 Authorization 头
-- 路由均为 **hash 模式**（无 `mode: 'history'`）。管理端有 `beforeEach` 守卫（白名单 `['/']`，
+- 文件上传不走 axios 拦截器：el-upload 用 `:headers`（含裸 JWT），`SongPage.vue` 另有手写
+  `XMLHttpRequest` 自携 Authorization；两端均未用 `fetch` 上传
+- 路由均为 **hash 模式**（`createWebHashHistory()`）。管理端有 `beforeEach` 守卫（白名单 `['/']`，
   其余查 `adminToken`）；用户端**无路由守卫**，登录约束靠 401 跳转
 - 两端均无 mock
 
@@ -239,15 +245,18 @@ CI 里由 job 起 `redis:7` 容器（`--requirepass admin`）满足该前置。
 ### 前端
 
 ```bash
-npm run unit    # jest --coverage，两端各约 10 秒
-npm run lint    # 0 error 是提交前提
-npm run build   # 产物不应含 .map（productionSourceMap=false + nginx deny 双保险）
+npm run test       # vitest run（jsdom），spec 位于 test/unit/specs/**/*.spec.ts
+npm run build      # vue-tsc --noEmit + vite build；产物不应含 .map（sourcemap=false + nginx deny 双保险）
+npm run typecheck  # 单独跑严格类型检查
 ```
 
-- 管理端 11 例：`test/unit/specs/admin-mixin.spec.js`，测 mixin 纯函数（性别转换、生日处理、头像上传前后钩子）
-- 用户端 13 例：`lyric.spec.js` 6 例（歌词解析，含死循环回归）+ `player-store.spec.js` 7 例（播放器 store 缓存回读语义）
-- `test/unit/setup.js` 为高版本 Node/jsdom 补 `sessionStorage` 内存替身
-- 覆盖率排除 `main.js` 与 `router`；**无浏览器端 UI 验证**，CI 也不设覆盖率数值门槛
+- 管理端 14 例：`test/unit/specs/common.spec.ts`，测 `@/utils/common` 纯函数（性别转换、生日/日期格式化、头像上传钩子、错误归一）
+- 用户端 22 例：`lyric.spec.ts` 6 例（歌词解析，含死循环回归）+ `player-store.spec.ts` 7 例（Pinia store 缓存回读语义）+ `utils.spec.ts` 9 例（名字拆分、展示格式化、sessionStorage 回读）
+- 两端 `vitest.config.ts` 都用 `environment: 'jsdom'`：`utils/common.ts` 的依赖链会走到 `api/http.ts` → router → `createWebHashHistory`，后者访问浏览器全局 `location`
+- 已无 `lint` / `unit` 脚本：ESLint 依赖与 Jest 配置随 Vue 2 工具链移除，两端各残留
+  `.eslintignore`、`test/unit/.eslintrc`、`test/unit/coverage/`（均无人读写）；
+  类型约束由 `vue-tsc` 承担
+- **无浏览器端 UI 验证**，CI 也不设覆盖率数值门槛
 
 ---
 
@@ -273,6 +282,12 @@ CI（`.github/workflows/`，触发分支均为 `master`）：
 - `frontend-ci.yml`：matrix 两端，node 20 + `npm ci` → `lint` → `unit` → `build` → 断言 dist 无 `.map`
 - 两个 workflow 都不发布 Release/Pages，不引用 secrets
 
+> ⚠️ **`frontend-ci.yml` 与当前 `package.json` 不同步**：它仍调用 `npm run lint` / `npm run unit`，
+> 但两端已无这两个脚本（现为 `dev` / `build` / `preview` / `typecheck` / `test` / `test:watch`），
+> 需改为 `build` + `test` 才能跑通。此外它检查 `dist/static/js/*.map`（webpack 时代的路径），
+> 而两端 `vite.config.ts` 均未配置 `build.outDir` / `assetsDir`，产物按 Vite 默认落在 `dist/assets/`，
+> 该断言实际上恒为"通过"。文档以 `package.json` 实际脚本为准。
+
 ---
 
 ## 7. 分支与提交规范
@@ -284,7 +299,7 @@ CI（`.github/workflows/`，触发分支均为 `master`）：
 - 每完成一个连贯改动就校验后提交，不攒到最后；只显式 `git add` 项目文件
 
 后端遵循阿里巴巴 Java 开发手册，`mvn -B clean verify` 不绿不提交；
-前端 `npm run lint` 与 `npm run unit` 不绿不提交。
+前端 `npm run build` 与 `npm run test` 不绿不提交。
 
 > 版本号落点：`pom.xml` 的 `<version>` 是唯一真源，经 `build-info` goal 暴露给 `AppInfoContributor`；
 > Dockerfile 用 jar 通配归一为 `app.jar`，不写死版本号。当前 pom 为 `3.0.0`，
@@ -298,8 +313,8 @@ CI（`.github/workflows/`，触发分支均为 `master`）：
 
 | 位置 | 状态 |
 |------|------|
-| `config/index.js` 的 `dev.port`、`proxyTable` | 旧 webpack-dev-server 链路，`npm run dev` 不读 |
-| `build/webpack.dev.conf.js`、`config/dev.env.js` | 无脚本引用 |
+| 两端 `config/`（空目录） | vue-cli / webpack 时代遗留，Vite 不读；改端口看 `vite.config.ts` |
+| `.eslintignore`、`test/unit/.eslintrc`、`test/unit/coverage/` | ESLint 依赖与 Jest 已移除，无人读写 |
 | `src/main/resources/application-test.yml` | 被 `src/test/resources/` 同名文件遮蔽 |
 | `pagehelper.max-page-size` | 刻意不配：对显式 `startPage` 不生效，上限唯一出处是 `common/PageLimits`（100） |
 | `nginx.conf` 的 API 反代段 | 整段注释状态 |
@@ -315,4 +330,4 @@ CI（`.github/workflows/`，触发分支均为 `master`）：
 - [06-CODE-COVERAGE.md](06-CODE-COVERAGE.md) / [UNIT_TEST_REPORT.md](UNIT_TEST_REPORT.md) — 测试与覆盖率
 - [FIX-LOG-2026-11.md](FIX-LOG-2026-11.md) — 当前真实口径与修复记录
 
-*最后更新：2026-11-16（按代码事实核对）*
+*最后更新：2026-12-02（前端迁移 Vue 3 + Vite 后按代码核对）*

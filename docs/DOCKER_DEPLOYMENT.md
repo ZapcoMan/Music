@@ -39,8 +39,8 @@
 
 | 服务 | 技术 | 版本 | 说明 |
 |------|------|------|------|
-| 管理端前端 | Vue 2 + Nginx（unprivileged） | Vue 2.7.16（锁定值） | 后台管理系统，容器内监听 8080 |
-| 用户端前端 | Vue 2 + Nginx（unprivileged） | Vue 2.7.15（锁定值） | 用户音乐网站，容器内监听 8080 |
+| 管理端前端 | Vue 3 + Element Plus + Vite / Nginx（unprivileged） | Vue 3.5.46（锁定值） | 后台管理系统，容器内监听 8080 |
+| 用户端前端 | Vue 3 + Element Plus + Vite / Nginx（unprivileged） | Vue 3.5.46（锁定值） | 用户音乐网站，容器内监听 8080 |
 | 后端 API | Spring Boot | 3.4.3 | RESTful API |
 | 数据库 | MySQL | 8.0 | 关系数据库 |
 | 缓存 | Redis | 7.x | 缓存数据库 |
@@ -155,8 +155,10 @@ SPRING_PROFILES_ACTIVE=prod
 ```
 
 > `.env.example` 里 `DB_USERNAME` 的示例值是占位文本，照抄会连不上库——按上面填 `root`。
-> `API_BASE_URL` 只影响前端镜像构建（`--build-arg VUE_APP_API_BASE_URL`），
+> `API_BASE_URL` 只影响前端镜像构建（Dockerfile 的 `--build-arg VITE_API_BASE_URL`），
 > 改它之后必须重新构建前端镜像，运行时改环境变量无效。
+> ⚠️ 但当前两个 compose 的 `build.args` 仍写 `VUE_APP_API_BASE_URL`，与 Dockerfile 的 `ARG`
+> 键名不匹配，该覆盖实际不生效——需同步 compose 的 arg 名，详见 [DEVELOPMENT.md](DEVELOPMENT.md) 第 4 节。
 
 3. 启动生产环境：
 ```bash
@@ -213,7 +215,8 @@ services:
 ### 资源限制
 
 `docker-compose.prod.yml` **已预设**各服务上限：后端 2 CPU / 2G、MySQL 1 CPU / 1G、
-Redis 0.5 CPU / 512M、两个前端各 0.5 CPU / 256M；后端另配 json-file 日志轮转（10m × 3）。
+Redis 0.5 CPU / 512M、两个前端各 0.5 CPU / 256M。后端**未配置** compose 级日志轮转
+（此前误嵌在 `deploy` 下的 `logging` 键已移除，`deploy` 只保留 `resources.limits`）。
 `docker-compose.yml`（开发档）没有 `deploy.resources` 段，需要时自行添加：
 
 ```yaml
@@ -376,12 +379,17 @@ docker-compose exec backend ping redis
 **检查配置**：
 前端镜像构建时通过 build arg 注入 API 地址，指向**宿主机上的后端**（浏览器从宿主访问）：
 ```yaml
-# docker-compose.yml
+# docker-compose.yml（当前实际内容）
 build:
   args:
     VUE_APP_API_BASE_URL: http://localhost:9171
 ```
 若后端换了宿主端口（如 9172），需同步修改此地址并重新构建前端镜像。
+
+> ⚠️ 这里的 `VUE_APP_API_BASE_URL` 是 Vue 2 时代遗留的键名：两端 Dockerfile 现在声明的是
+> `ARG VITE_API_BASE_URL`，Vite 也只注入 `VITE_` 前缀变量。键名不匹配使 build arg 传不进镜像，
+> 产物回落到 `.env` 的 `http://localhost:9171`。生产部署前需把 compose 的 arg 名改为
+> `VITE_API_BASE_URL`，否则线上页面会去请求访客自己的 localhost。
 
 ### 5. 内存不足
 
@@ -476,6 +484,11 @@ docker inspect backend
 两者均不引用 secrets，不按 tag 触发，不发布 Release/Pages。门禁阈值与跑法详见
 [DEVELOPMENT.md](DEVELOPMENT.md) 第 5–6 节。
 
+> ⚠️ `frontend-ci.yml` 仍调用 `npm run lint` / `npm run unit`，而迁移 Vite 后两端 `package.json`
+> 已无这两个脚本（现为 `build` / `test` / `typecheck` 等），该 workflow 待同步；其断言路径
+> `dist/static/js/*.map` 是 webpack 时代的目录，Vite（`vite.config.ts` 未设 `outDir` / `assetsDir`）
+> 默认产物在 `dist/assets/`，二者不符。详见 [DEVELOPMENT.md](DEVELOPMENT.md)。
+
 > 早期文档在这里给过一段 `branches: [main]` + `docker-compose push` + `ssh` 部署的示例 YAML，
 > 那不是本仓库的配置：实际分支只有 `master`，也没有配置镜像仓库与部署目标。已移除，避免照抄。
 
@@ -524,6 +537,6 @@ du -sh /var/lib/docker/volumes
 
 ---
 
-**最后更新**: 2026-11-16（按 compose / Dockerfile / workflow 实际内容核对：默认 prod 档与 Swagger 404、DB_USERNAME 必须 root、API_BASE_URL 与 CORS 必填、JAVA_OPTS 不生效、资源限制预设值、CI 只校验不部署）
+**最后更新**: 2026-12-02（前端迁移 Vue 3 + Vite 后按代码复核：技术栈与锁定版本、VITE_API_BASE_URL、compose build arg 键名不匹配、frontend-ci.yml 脚本不同步）
 **维护者**: 开发团队  
 **问题反馈**: [GitHub Issues](https://github.com/ZapcoMan/Music/issues)

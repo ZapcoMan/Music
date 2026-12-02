@@ -12,6 +12,8 @@
 >    “权重降序 + 名称字典序”固定，不再取决于 Spring bean 注册顺序。
 > 4. V2 脚本曾因 MariaDB 语法（`ADD COLUMN IF NOT EXISTS`）断裂导致后续迁移未执行，已由 V8–V11 修复；
 >    现在库结构已至 V13（见 [FIX-LOG-2026-11.md](FIX-LOG-2026-11.md) 第一、三节）。
+> 5. **前端已于 2026-12 迁移 Vue 3 + Element Plus + Vite**：正文的 Element UI `el-tag`、
+>    `mixins/index.js`、`VUE_APP_API_BASE_URL` 等均为历史写法，现行前端见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
 
 ## 功能概述

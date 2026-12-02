@@ -27,7 +27,8 @@ ports:
 
 ### 本地开发时
 
-改对应工程的 `vue.config.js`（管理端 9172 / 用户端 9173），**不是** `config/index.js`。
+改对应工程的 `vite.config.ts` 的 `server.port`（管理端 9172 / 用户端 9173）；
+两端 `config/` 是 Vue 2 时代遗留的空目录，改它没有任何效果。
 改完前端端口后，记得把新 origin 加进后端 CORS 白名单（见第 5 条）。
 
 ---
@@ -126,7 +127,7 @@ spring:
 | 现象 | 真因 |
 |------|------|
 | 浏览器控制台报 CORS / 预检失败，但 curl 正常 | 后端白名单不含前端 origin（curl 不带 Origin 头） |
-| 请求发到了错误地址（如线上页面打 localhost） | `VUE_APP_API_BASE_URL` 在构建期被烘焙进产物 |
+| 请求发到了错误地址（如线上页面打 localhost） | `VITE_API_BASE_URL` 在构建期被烘焙进产物 |
 | 401 | 未带令牌、令牌无效/过期、已登出吊销 |
 | 403 | IP 与令牌绑定不符，或角色不匹配 / 端点未声明角色域 |
 
@@ -147,14 +148,17 @@ prod 档由 `CORS_ALLOWED_ORIGINS` 控制（prod compose 中为 `${VAR:?}` 必�
 
 ### 后端地址只有一个来源
 
-`src/api/http.js` 从 `process.env.VUE_APP_API_BASE_URL` 派生 `HOST`（静态资源）与
+`src/api/http.ts` 从 `import.meta.env.VITE_API_BASE_URL` 派生 `HOST`（静态资源）与
 `API_HOST`（业务接口 `/api/v1`），默认回落 `http://localhost:9171`。
 
-- 本地开发：改对应工程的 `.env.development`
-- 生产构建：`docker build --build-arg VUE_APP_API_BASE_URL=https://api.example.com`，
+- 本地开发：改对应工程的 `.env.development`（Vite 只注入 `VITE_` 前缀变量）
+- 生产构建：`docker build --build-arg VITE_API_BASE_URL=https://api.example.com`，
   或设 `API_BASE_URL` 由 prod compose 传入
-- **不要改 `http.js` 里的地址**，也不要指望运行时能改——webpack `DefinePlugin` 是源码文本替换，
-  值在构建期就固定了，改 `.env.production` 后必须重新构建
+- **不要改 `http.ts` 里的地址**，也不要指望运行时能改——Vite 在构建期把 `import.meta.env` 固定进产物，
+  改 `.env.production` 后必须重新构建
+- ⚠️ 当前两个 compose 的 `build.args` 仍写 `VUE_APP_API_BASE_URL`，与 Dockerfile 的
+  `ARG VITE_API_BASE_URL` 键名不匹配，`API_BASE_URL` 覆盖实际传不进镜像
+  （见 [DEVELOPMENT.md](DEVELOPMENT.md) 第 4 节）
 
 两端 `.env.production` 当前值都是 `http://localhost:9171`，直接拿去部署会让线上页面打 localhost。
 
@@ -166,12 +170,21 @@ prod 档由 `CORS_ALLOWED_ORIGINS` 控制（prod compose 中为 `${VAR:?}` 必�
 （如 `/img/songPic/1715868053-ab12cd34.jpg`，见 `FileStorageService.store`），
 库里历史 URL 也是 `/song/1715868205989` 这种相对形态。绝对地址是**前端拼出来的**：
 
-```js
-// MusicUser-frontend/src/mixins/index.js
-this.$store.state.configure.HOST + srcUrl
+```ts
+// MusicUser-frontend/src/utils/common.ts
+import { HOST } from '@/api/http'
+
+export function attachImageUrl(srcUrl: string | null | undefined): string {
+  return srcUrl ? `${HOST}${srcUrl}` : `${HOST}/img/user.jpg`
+}
+
+// MusicUser-frontend/src/composables/usePlayer.ts（播放地址同理）
+songStore.setUrl(HOST + url)
+songStore.setPicUrl(HOST + pic)
 ```
 
-`HOST` 来自 `VUE_APP_API_BASE_URL`。所以显示 localhost 就说明该变量是 localhost，
+`HOST` 由 `src/api/http.ts` 直接导出，来源是 `import.meta.env.VITE_API_BASE_URL`；
+迁移 Vue 3 后不再经 store 转发。所以显示 localhost 就说明该变量是 localhost，
 按第 5 条改基址并重新构建即可。改后端 `server.address` 不会有任何效果。
 
 ### 静态资源路径不要加前缀
@@ -289,4 +302,4 @@ exec 形式不经过 shell，不会展开 `$JAVA_OPTS`，所以容器实际堆�
 - [API 开发文档.md](../API%20开发文档.md) — 接口契约
 - [FIX-LOG-2026-11.md](FIX-LOG-2026-11.md) — 当前真实口径
 
-*最后更新：2026-11-16（按代码事实核对）*
+*最后更新：2026-12-02（前端迁移 Vue 3 + Vite 后按代码复核）*

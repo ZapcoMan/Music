@@ -138,6 +138,11 @@ prod compose 额外要求：
 > ⚠️ prod compose 里的 `JAVA_OPTS` **当前不生效**：后端 Dockerfile 的 `ENTRYPOINT` 是 exec 形式
 > 且写死了 `-Xms256m -Xmx512m`，不会展开该变量。容器实际堆上限是 512m。
 > 详见 [TROUBLESHOOTING.md](TROUBLESHOOTING.md) 第 12 条。
+>
+> ⚠️ 前端 `API_BASE_URL` **当前也不生效**：prod compose 的 `build.args` 仍写 `VUE_APP_API_BASE_URL`，
+> 而两端 Dockerfile 声明的是 `ARG VITE_API_BASE_URL`，build arg 因键名不匹配传不进镜像，
+> 产物仍回落到 `.env` 的 `http://localhost:9171`。需把 compose 的 arg 名同步为 `VITE_API_BASE_URL`，
+> 详见 [DEVELOPMENT.md](DEVELOPMENT.md) 第 4 节。
 
 📖 详细配置：[DOCKER_DEPLOYMENT.md](DOCKER_DEPLOYMENT.md)
 
@@ -258,8 +263,8 @@ docker system df
 
 | 服务 | 容器端口 | 宿主机端口 | 说明 |
 |------|---------|-----------|------|
-| 管理端前端 | 8080 | 8080 | Vue 2 + Nginx（unprivileged） |
-| 用户端前端 | 8080 | 8081 | Vue 2 + Nginx（unprivileged） |
+| 管理端前端 | 8080 | 8080 | Vue 3 + Vite 产物 + Nginx（unprivileged） |
+| 用户端前端 | 8080 | 8081 | Vue 3 + Vite 产物 + Nginx（unprivileged） |
 | 后端 API | 9171 | 9171 | Spring Boot |
 | MySQL | 3306 | 不暴露 | 仅 compose 内部网络可达 |
 | Redis | 6379 | 不暴露 | 仅 compose 内部网络可达 |
@@ -336,4 +341,4 @@ A: 参考 [DOCKER_DEPLOYMENT.md](DOCKER_DEPLOYMENT.md) 的生产环境部署章�
 
 **提示**：遇到问题？查看完整文档 [DOCKER_DEPLOYMENT.md](DOCKER_DEPLOYMENT.md) 或提交 [Issue](https://github.com/ZapcoMan/Music/issues)
 
-**最后更新**: 2026-11-16（按 compose / Dockerfile 实际内容核对：默认 prod 档与 Swagger 404、DB_USERNAME 必须 root、prod 必填项与 JAVA_OPTS 不生效、clean 删卷警示）
+**最后更新**: 2026-12-02（前端迁移 Vue 3 + Vite 后按代码复核：技术栈、VITE_API_BASE_URL、compose build arg 键名不匹配）
