@@ -6,14 +6,11 @@
         <div class="box-in"></div>
     </div>
 </template>
-<script>
-export default {
-    name: 'scroll-top',
-    methods: {
-        returnTop() {
-            document.documentElement.scrollTop = document.body.scrollTop = 0;
-        }
-    }
+
+<script setup lang="ts">
+function returnTop() {
+    document.documentElement.scrollTop = 0
+    document.body.scrollTop = 0
 }
 </script>
 
