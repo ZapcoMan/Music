@@ -17,35 +17,29 @@
         </div>
     </div>
 </template>
-<script>
-import Info from '../components/Info';
-import Upload from '../components/Upload';
 
-export default {
-    name: 'setting',
-    components:{
-        Info,
-        Upload
-    },
-    data(){
-        return {
-            settingList:[
-                {name: '个人信息',path: 'Info'},
-                {name: '修改头像',path: 'Upload'}
-            ],
-            activeName: '个人信息',
-            componentSrc: 'Info'
-        }
-    },
-    methods:{
-        handleClick(item){
-            this.activeName = item.name;
-            this.componentSrc = item.path;
-        }
-    }
+<script setup lang="ts">
+import { ref, type Component } from 'vue'
+import Info from '../components/Info.vue'
+import Upload from '../components/Upload.vue'
+
+interface SettingItem {
+    name: string
+    component: Component
+}
+
+const settingList: SettingItem[] = [
+    { name: '个人信息', component: Info },
+    { name: '修改头像', component: Upload }
+]
+const activeName = ref('个人信息')
+const componentSrc = ref<Component>(Info)
+
+function handleClick(item: SettingItem) {
+    activeName.value = item.name
+    componentSrc.value = item.component
 }
 </script>
-
 
 <style lang="scss" scoped>
 @import '../assets/css/setting.scss';
