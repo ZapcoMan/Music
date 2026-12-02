@@ -120,3 +120,5 @@ Music-backend/img/
 Music-backend/userImages/
 
 /.codebuddy/
+/MusicUser-frontend/build/
+/MusicAdmin-frontend/build/
