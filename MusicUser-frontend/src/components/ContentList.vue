@@ -1,11 +1,11 @@
 <!--
- * 评论列表
+ * 内容列表（首页的歌单/歌手卡片）
 -->
 <template>
     <div class="content-list">
         <ul class="section-content">
             <li class="content-item" v-for="item in contentList" :key="item.id">
-                <div class="kuo" @click="goAlbum(item,item.name)">
+                <div class="kuo" @click="goAlbum(item, item.name)">
                     <img class="item-img" :src="attachImageUrl(item.pic)">
                     <div class="mask">
                         <svg class="icon">
@@ -18,31 +18,32 @@
         </ul>
     </div>
 </template>
-<script>
-import {mixin} from '../mixins';
-export default {
-    name: 'content-list',
-    mixins: [mixin],
-    props: {
-        // 父组件传的都是列表；给默认空数组是因为 Home 上曾出现过 item.list
-        // 尚未就位时把 undefined 传进来，模板里的 v-for 直接报错
-        contentList: {
-            type: Array,
-            default: () => [],
-        },
-    },
-    methods: {
-        goAlbum(item,type){
-            this.$store.commit("setTempList",item);
-            if(type){                   //歌手
-                this.$router.push({path:`singer-album/${item.id}`});
-            }else{                      //歌单
-                this.$router.push({path:`song-list-album/${item.id}`});
-            }
-        }
+
+<script setup lang="ts">
+import { useRouter } from 'vue-router'
+import { useSongStore } from '../store/song'
+import { attachImageUrl } from '../utils/common'
+import type { TempAlbum } from '../types'
+
+withDefaults(defineProps<{ contentList?: TempAlbum[] }>(), {
+    contentList: () => []
+})
+
+const router = useRouter()
+const songStore = useSongStore()
+
+function goAlbum(item: TempAlbum, type: string | undefined) {
+    songStore.setTempList(item)
+    if (type) {
+        // 歌手
+        router.push({ path: `singer-album/${item.id}` })
+    } else {
+        // 歌单
+        router.push({ path: `song-list-album/${item.id}` })
     }
 }
 </script>
+
 <style lang="scss" scoped>
 @import '../assets/css/content-list.scss';
 </style>
